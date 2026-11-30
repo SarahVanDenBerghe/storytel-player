@@ -66,6 +66,21 @@ const clampInto = (box: Rectangle, area: Rectangle): Rectangle => ({
     y: toInt(Math.min(Math.max(box.y, area.y), area.y + area.height - box.height)),
 });
 
+/**
+ * macOS: keeps a pop-out window on screen while the user swipes between desktops
+ * (see native/space-layer.c). Call after every show: showing can move it back.
+ */
+function keepThroughDesktopSwipes(win: BrowserWindow): void {
+    if (process.platform !== 'darwin') return;
+    try {
+        // On macOS the media source id is "window:<window number>:0".
+        const windowNumber = Number(win.getMediaSourceId().split(':')[1]);
+        require(path.join(__dirname, '../space-layer.node')).addWindow(windowNumber);
+    } catch (error) {
+        console.warn('Could not keep the pop-out through desktop swipes:', error);
+    }
+}
+
 export class WindowManager {
     private mainWindow: BrowserWindow | null = null;
     private readAlongPopout: BrowserWindow | null = null;
@@ -290,6 +305,7 @@ export class WindowManager {
         popout.once('ready-to-show', () => {
             popout.show();
             place(popout, start);
+            keepThroughDesktopSwipes(popout);
         });
         popout.on('close', () => {
             const {width: w, height: h} = shrink(popout.getBounds(), POPOUT_INSET);
@@ -374,6 +390,7 @@ export class WindowManager {
         bubble.once('ready-to-show', () => {
             bubble.showInactive();
             place(bubble, placeBox);
+            keepThroughDesktopSwipes(bubble);
         });
         bubble.on('closed', () => {
             if (this.readAlongBubble === bubble) this.readAlongBubble = null;
@@ -409,6 +426,7 @@ export class WindowManager {
             const target = popout.getBounds();
             popout.showInactive();
             place(popout, target);
+            keepThroughDesktopSwipes(popout);
         }
     }
 
