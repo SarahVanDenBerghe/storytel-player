@@ -278,11 +278,13 @@ export class WindowManager {
             backgroundColor: '#00000000',
         });
         this.readAlongPopout = popout;
-        // 'floating' keeps it above normal windows; visibleOnFullScreen lets it
+        // 'screen-saver' (the highest app level) keeps it above everything, menus
+        // included; tried so it stays visible during a macOS desktop swipe, like
+        // Alcove; visibleOnFullScreen lets it
         // show over another app's full-screen space on macOS. Without
         // skipTransformProcessType, Electron hides the app's Dock icon for good,
         // which breaks the main window's full screen and minimize.
-        popout.setAlwaysOnTop(true, 'floating');
+        popout.setAlwaysOnTop(true, 'screen-saver');
         popout.setVisibleOnAllWorkspaces(true, {visibleOnFullScreen: true, skipTransformProcessType: true});
         if (!this.isDev && !this.isDebug) popout.setMenu(null);
 
@@ -367,7 +369,7 @@ export class WindowManager {
             show: false,
         });
         this.readAlongBubble = bubble;
-        bubble.setAlwaysOnTop(true, 'floating');
+        bubble.setAlwaysOnTop(true, 'screen-saver');
         bubble.setVisibleOnAllWorkspaces(true, {visibleOnFullScreen: true, skipTransformProcessType: true});
         if (!this.isDev && !this.isDebug) bubble.setMenu(null);
         // Inactive: whatever the user is working in keeps the keyboard.
