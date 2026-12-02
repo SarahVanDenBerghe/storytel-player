@@ -223,12 +223,12 @@ test('a window with word timings gives an anchor per aligned word', () => {
   assert.deepEqual(anchors[3], { timeSec: 31.5, wordIndex: 53 });
 });
 
-test('counts the words of the paragraph already spoken', () => {
+test('counts the words of the paragraph spoken, including the one being heard', () => {
   const lengths = paragraphs.map((p) => p.text.length);
-  // Word 23.6 is being heard: words 20–22 of paragraph 2 are spoken.
+  // Word 23.6 is being heard: words 20–23 of paragraph 2 count as spoken.
   const place = readingPlace(index, [{ timeSec: 0, wordIndex: 0 }, { timeSec: 100, wordIndex: 100 }], lengths, 23.6, 1000);
   assert.equal(place?.paragraphIndex, 2);
-  assert.equal(place?.spokenWords, 3);
+  assert.equal(place?.spokenWords, 4);
 });
 
 test('dims paragraphs the narration passes too fast to have read them', () => {

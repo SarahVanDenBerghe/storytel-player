@@ -381,7 +381,7 @@ export interface ReadingPlace {
     fraction: number;
     /** The position comes from a nearby sync anchor. */
     synced: boolean;
-    /** Words of this paragraph already spoken (before the word being heard). */
+    /** Words of this paragraph already spoken, counting the word being heard. */
     spokenWords: number;
 }
 
@@ -415,6 +415,6 @@ export function readingPlace(
         paragraphIndex,
         fraction: (word - start) / (end - start),
         synced: !!position?.synced,
-        spokenWords: Math.floor(word) - start,
+        spokenWords: Math.floor(word) - start + 1,
     };
 }

@@ -145,7 +145,7 @@ const Paragraph = React.memo(function Paragraph({index, text, heading, current, 
     text: string;
     heading: boolean;
     current: boolean;
-    /** Current and previous paragraph only: words already spoken (dimmed while synced). */
+    /** Current and previous paragraph only: words spoken so far, the one being heard included (dimmed while synced). */
     spokenWords?: number;
     /** Not narrated (abridged audio, unread titles): dimmed from the start. */
     unspoken?: boolean;
