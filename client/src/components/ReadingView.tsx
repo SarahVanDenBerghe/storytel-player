@@ -119,13 +119,30 @@ const OpenBookIcon = ({size, strokeWidth}: {size: number; strokeWidth: number}) 
 
 // Memoised so a playback tick only re-renders the paragraphs whose state changed.
 // All paragraphs share one colour; read text fades through the scroller's mask (followFade).
-const Paragraph = React.memo(function Paragraph({index, text, heading, current, spokenChars, unspoken, title}: {
+/** The current paragraph as one span per word, so each word fades as it is spoken. */
+function WordSpans({text, spoken}: {text: string; spoken: number}) {
+    const ranges = useMemo(() => wordRanges(text), [text]);
+    if (ranges.length === 0) return <>{text}</>;
+    return (
+        <>
+            {text.slice(0, ranges[0][0])}
+            {ranges.map(([start], k) => (
+                // Each word carries the spaces and punctuation up to the next word.
+                <span key={k} className={`ra-word ${k < spoken ? 'ra-spoken' : ''}`}>
+                    {text.slice(start, ranges[k + 1]?.[0] ?? text.length)}
+                </span>
+            ))}
+        </>
+    );
+}
+
+const Paragraph = React.memo(function Paragraph({index, text, heading, current, spokenWords, unspoken, title}: {
     index: number;
     text: string;
     heading: boolean;
     current: boolean;
-    /** Current paragraph, synced: characters already spoken, shown dimmed. */
-    spokenChars?: number;
+    /** Current paragraph only: words already spoken (dimmed while synced). */
+    spokenWords?: number;
     /** Not narrated (abridged audio, unread titles): dimmed from the start. */
     unspoken?: boolean;
     /** Set when a click plays from this paragraph; it then highlights on hover. */
@@ -142,7 +159,7 @@ const Paragraph = React.memo(function Paragraph({index, text, heading, current, 
             aria-current={current ? 'true' : undefined}
             className={`mb-[0.6em] text-[var(--ra-text)] ${unspoken ? 'ra-unspoken' : ''} ${headingStyle} ${clickable}`}
         >
-            {spokenChars ? <><span className="ra-spoken">{text.slice(0, spokenChars)}</span>{text.slice(spokenChars)}</> : text}
+            {spokenWords === undefined ? text : <WordSpans text={text} spoken={spokenWords}/>}
         </Tag>
     );
 });
@@ -474,9 +491,7 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
     const currentIndex = place ? place.paragraphIndex : -1;
     const isSynced = !!place?.synced;
     // Dim what was already read: earlier paragraphs by CSS, this one up to the word being heard.
-    const spokenChars = isSynced && place && paragraphs && place.spokenWords > 0
-        ? wordRanges(paragraphs[place.paragraphIndex].text)[place.spokenWords]?.[0]
-        : undefined;
+    const spokenWords = isSynced && place ? place.spokenWords : 0;
 
     const syncProgress = syncData?.progress ?? null;
     const chip: 'synced' | 'preparing' | 'finding' | 'estimated' = isSynced
@@ -690,7 +705,7 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
                                 text={p.text}
                                 heading={p.heading}
                                 current={i === currentIndex}
-                                spokenChars={i === currentIndex ? spokenChars : undefined}
+                                spokenWords={i === currentIndex ? spokenWords : undefined}
                                 unspoken={!!unspoken?.has(i)}
                                 title={setPlaceTitle}
                             />

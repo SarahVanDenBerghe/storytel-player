@@ -284,5 +284,8 @@ article[data-dim-spoken] > :has(~ [aria-current]),
 article[data-dim-spoken] .ra-spoken,
 .ra-unspoken {
   color: color-mix(in srgb, var(--ra-text) 35%, var(--ra-bg));
-  transition: color 0.3s ease-out;
+}
+/* Words of the current paragraph fade slowly as they are spoken, so the place is easy to follow. */
+.ra-word {
+  transition: color 0.8s ease-out;
 }
