@@ -233,6 +233,9 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
     const reportRef = useRef({time: 0, at: 0, rate: 1, playing: false});
     const placeAtRef = useRef<(timeSec: number) => ReadingPlace | null>(() => null);
     const [reducedMotion, setReducedMotion] = useState(false);
+    // While playing: the place at the predicted audio time, updated every frame but
+    // stored only when the word changes, so dimming keeps up with the voice.
+    const [livePlace, setLivePlace] = useState<ReadingPlace | null>(null);
 
     const paragraphs = bookId ? booksText[bookId] : undefined;
     const view: LoadStatus = status === 'ready' && !paragraphs ? 'loading' : status;
@@ -494,7 +497,7 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
         ? readingPlace(bookIndex, anchors, lengths, timeSec, audio.duration, bookPart)
         : null);
     placeAtRef.current = placeAt;
-    const place = placeAt(audio.currentTime);
+    const place = livePlace ?? placeAt(audio.currentTime);
     const currentIndex = place ? place.paragraphIndex : -1;
     const isSynced = !!place?.synced;
     // Dim what was already read: earlier paragraphs by CSS, this one up to the word being heard.
@@ -628,6 +631,28 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
         frame = requestAnimationFrame(tick);
         return () => cancelAnimationFrame(frame);
     }, [animate, scrollToPlace]);
+
+    // While playing, follow the voice word by word instead of the context's few reports per second.
+    const live = audio.isPlaying && showPosition;
+    useEffect(() => {
+        if (!live) return;
+        let frame = 0;
+        const tick = () => {
+            const {time, at, rate} = reportRef.current;
+            const ahead = Math.min(Math.max(((performance.now() - at) / 1000) * rate, 0), MAX_PREDICTION_SEC);
+            const next = placeAtRef.current(time + ahead);
+            setLivePlace((prev) => (prev && next
+                && prev.paragraphIndex === next.paragraphIndex
+                && prev.spokenWords === next.spokenWords
+                && prev.synced === next.synced ? prev : next));
+            frame = requestAnimationFrame(tick);
+        };
+        frame = requestAnimationFrame(tick);
+        return () => {
+            cancelAnimationFrame(frame);
+            setLivePlace(null);
+        };
+    }, [live]);
 
     // Before the first paint, and after a text-size change: put the place on the
     // reading line, so the view never shows the top of the book and then jumps.
