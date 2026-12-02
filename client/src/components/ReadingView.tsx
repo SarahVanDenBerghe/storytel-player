@@ -56,6 +56,9 @@ const MAX_PREDICTION_SEC = 1;
 // this many seconds behind), so its speed changes gradually: pauses and short
 // dialogue lines blend into one steady glide, with no lurch when motion starts.
 const SCROLL_EASE_SEC = 1;
+// Right after a seek or skip the text glides to the new place this quickly instead.
+const SEEK_EASE_SEC = 0.25;
+const SEEK_EASE_FOR_MS = 800;
 // While following, text above the reading line fades out towards the top of the
 // scroller; the spoken line and everything below it stay fully visible.
 const followFade = (line: number) => `linear-gradient(to bottom, rgba(0, 0, 0, 0.12), #000 calc(${line * 100}% - 2em))`;
@@ -229,6 +232,8 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
     // The eased scroll position, unrounded (scrollTop rounds to device pixels).
     const easedTopRef = useRef<number | null>(null);
     const easedSpeedRef = useRef(0);
+    // Until this time (performance.now()), the scroll eases at seek speed.
+    const seekEaseUntilRef = useRef(0);
     // The last reported audio time, when it was reported and the rate then: the base for prediction.
     const reportRef = useRef({time: 0, at: 0, rate: 1, playing: false});
     const placeAtRef = useRef<(timeSec: number) => ReadingPlace | null>(() => null);
@@ -588,7 +593,7 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
         // More than a screen away (a seek, a resize): go straight there.
         if (dtSec !== undefined && Math.abs(target - from) < h) {
             // Critically damped spring, stepped exactly (as in Unity's SmoothDamp).
-            const omega = 2 / SCROLL_EASE_SEC;
+            const omega = 2 / (performance.now() < seekEaseUntilRef.current ? SEEK_EASE_SEC : SCROLL_EASE_SEC);
             const x = omega * dtSec;
             const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
             const offset = from - target;
@@ -613,7 +618,10 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
         const now = performance.now();
         // A jump in the audio (seek, skip, chapter) brings the text back to the spoken place.
         const expected = prev.playing ? prev.time + ((now - prev.at) / 1000) * prev.rate : prev.time;
-        if (prev.at > 0 && Math.abs(audio.currentTime - expected) > SEEK_JUMP_SEC) setFollowing(true);
+        if (prev.at > 0 && Math.abs(audio.currentTime - expected) > SEEK_JUMP_SEC) {
+            setFollowing(true);
+            seekEaseUntilRef.current = now + SEEK_EASE_FOR_MS;
+        }
         reportRef.current = {time: audio.currentTime, at: now, rate: audio.playbackRate, playing: audio.isPlaying};
     }, [audio.currentTime, audio.isPlaying, audio.playbackRate]);
 
