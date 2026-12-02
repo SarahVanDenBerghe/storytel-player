@@ -52,8 +52,9 @@ const popoutReadingLine = (height: number) => {
 const SEEK_JUMP_SEC = 3;
 // Between two reports of the audio time, predict at most this far ahead (audio seconds).
 const MAX_PREDICTION_SEC = 1;
-// While playing, the scroll eases towards the spoken place with this time constant,
-// so pauses and short dialogue lines blend into one steady glide instead of hops.
+// While playing, the scroll follows the spoken place like a damped spring (roughly
+// this many seconds behind), so its speed changes gradually: pauses and short
+// dialogue lines blend into one steady glide, with no lurch when motion starts.
 const SCROLL_EASE_SEC = 1;
 // While following, text above the reading line fades out towards the top of the
 // scroller; the spoken line and everything below it stay fully visible.
@@ -227,6 +228,7 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
     const lastScrollTopRef = useRef<number | null>(null);
     // The eased scroll position, unrounded (scrollTop rounds to device pixels).
     const easedTopRef = useRef<number | null>(null);
+    const easedSpeedRef = useRef(0);
     // The last reported audio time, when it was reported and the rate then: the base for prediction.
     const reportRef = useRef({time: 0, at: 0, rate: 1, playing: false});
     const placeAtRef = useRef<(timeSec: number) => ReadingPlace | null>(() => null);
@@ -570,10 +572,21 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
         // Start from where the text really is if anything else moved it since our last write.
         const moved = lastScrollTopRef.current === null || Math.abs(scroller.scrollTop - lastScrollTopRef.current) > 1;
         const from = moved || easedTopRef.current === null ? scroller.scrollTop : easedTopRef.current;
+        if (moved) easedSpeedRef.current = 0;
+        let top = target;
         // More than a screen away (a seek, a resize): go straight there.
-        const top = dtSec !== undefined && Math.abs(target - from) < h
-            ? from + (target - from) * (1 - Math.exp(-dtSec / SCROLL_EASE_SEC))
-            : target;
+        if (dtSec !== undefined && Math.abs(target - from) < h) {
+            // Critically damped spring, stepped exactly (as in Unity's SmoothDamp).
+            const omega = 2 / SCROLL_EASE_SEC;
+            const x = omega * dtSec;
+            const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+            const offset = from - target;
+            const pull = (easedSpeedRef.current + omega * offset) * dtSec;
+            easedSpeedRef.current = (easedSpeedRef.current - omega * pull) * decay;
+            top = target + (offset + pull) * decay;
+        } else {
+            easedSpeedRef.current = 0;
+        }
         easedTopRef.current = top;
         if (Math.abs(top - scroller.scrollTop) >= 0.5) scroller.scrollTop = top;
         // Read back: the browser may round or clamp what we wrote.
