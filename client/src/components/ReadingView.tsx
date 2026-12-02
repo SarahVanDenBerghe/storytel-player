@@ -145,7 +145,7 @@ const Paragraph = React.memo(function Paragraph({index, text, heading, current, 
     text: string;
     heading: boolean;
     current: boolean;
-    /** Current paragraph only: words already spoken (dimmed while synced). */
+    /** Current and previous paragraph only: words already spoken (dimmed while synced). */
     spokenWords?: number;
     /** Not narrated (abridged audio, unread titles): dimmed from the start. */
     unspoken?: boolean;
@@ -498,6 +498,7 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
     const currentIndex = place ? place.paragraphIndex : -1;
     const isSynced = !!place?.synced;
     // Dim what was already read: earlier paragraphs by CSS, this one up to the word being heard.
+    // The previous paragraph keeps its word spans, so its last words finish fading.
     const spokenWords = isSynced && place ? place.spokenWords : 0;
 
     const syncProgress = syncData?.progress ?? null;
@@ -736,7 +737,7 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
                                 text={p.text}
                                 heading={p.heading}
                                 current={i === currentIndex}
-                                spokenWords={i === currentIndex ? spokenWords : undefined}
+                                spokenWords={i === currentIndex ? spokenWords : i === currentIndex - 1 ? Infinity : undefined}
                                 unspoken={!!unspoken?.has(i)}
                                 title={setPlaceTitle}
                             />
