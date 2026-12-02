@@ -279,9 +279,10 @@ html[data-reading-idle] * {
   cursor: none !important;
 }
 
-/* Read along: text already spoken (earlier paragraphs, and the start of the current one). */
+/* Read along: text already spoken (earlier paragraphs, the start of the current one) and text the audio skips. */
 article[data-dim-spoken] > :has(~ [aria-current]),
-article[data-dim-spoken] .ra-spoken {
-  color: var(--ra-muted);
+article[data-dim-spoken] .ra-spoken,
+.ra-unspoken {
+  color: color-mix(in srgb, var(--ra-text) 35%, var(--ra-bg));
   transition: color 0.3s ease-out;
 }

@@ -7,7 +7,7 @@ import {EpubParagraph, parseEpub} from '../utils/epub';
 import {cleanBookTitle} from '../utils/helpers';
 import {Chapter} from '../interfaces/chapters';
 import {bookChapterList} from '../utils/bookChapters';
-import {BookIndex, buildBookIndex, matchTranscript, ReadingPlace, readingPlace, SyncAnchor, timeAtParagraph, wordRanges} from '../utils/readAlongSync';
+import {BookIndex, buildBookIndex, matchTranscript, ReadingPlace, readingPlace, SyncAnchor, timeAtParagraph, unspokenParagraphs, wordRanges} from '../utils/readAlongSync';
 import storage from '../utils/storage';
 import {ensureAudioDownloaded, shareEpubWithOtherParts, takeEpubFromOtherParts} from '../utils/readAlongAudio';
 import TextSizeMenu from './TextSizeMenu';
@@ -119,13 +119,15 @@ const OpenBookIcon = ({size, strokeWidth}: {size: number; strokeWidth: number}) 
 
 // Memoised so a playback tick only re-renders the paragraphs whose state changed.
 // All paragraphs share one colour; read text fades through the scroller's mask (followFade).
-const Paragraph = React.memo(function Paragraph({index, text, heading, current, spokenChars, title}: {
+const Paragraph = React.memo(function Paragraph({index, text, heading, current, spokenChars, unspoken, title}: {
     index: number;
     text: string;
     heading: boolean;
     current: boolean;
     /** Current paragraph, synced: characters already spoken, shown dimmed. */
     spokenChars?: number;
+    /** Not narrated (abridged audio, unread titles): dimmed from the start. */
+    unspoken?: boolean;
     /** Set when a click plays from this paragraph; it then highlights on hover. */
     title?: string;
 }) {
@@ -138,7 +140,7 @@ const Paragraph = React.memo(function Paragraph({index, text, heading, current, 
             data-index={index}
             title={title}
             aria-current={current ? 'true' : undefined}
-            className={`mb-[0.6em] text-[var(--ra-text)] ${headingStyle} ${clickable}`}
+            className={`mb-[0.6em] text-[var(--ra-text)] ${unspoken ? 'ra-unspoken' : ''} ${headingStyle} ${clickable}`}
         >
             {spokenChars ? <><span className="ra-spoken">{text.slice(0, spokenChars)}</span>{text.slice(spokenChars)}</> : text}
         </Tag>
@@ -442,6 +444,10 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
         anchorsCache.set(segments, {index: bookIndex, anchors: matched});
         return matched;
     }, [bookIndex, segments]);
+    const unspoken = useMemo(
+        () => (bookIndex && anchors.length > 1 ? unspokenParagraphs(bookIndex, anchors) : null),
+        [bookIndex, anchors],
+    );
     // Hold the text back (invisible, laid out) until the real place is known, then fade it in.
     const revealed = !syncActive || !!syncData?.loaded;
     // The EPUB's chapters, placed on the audio by the sync, replace the audiobook's in the
@@ -685,6 +691,7 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
                                 heading={p.heading}
                                 current={i === currentIndex}
                                 spokenChars={i === currentIndex ? spokenChars : undefined}
+                                unspoken={!!unspoken?.has(i)}
                                 title={setPlaceTitle}
                             />
                         ))}

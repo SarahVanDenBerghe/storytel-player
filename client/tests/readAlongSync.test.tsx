@@ -11,6 +11,7 @@ import {
   positionAt,
   readingPlace,
   timeAtParagraph,
+  unspokenParagraphs,
   wordPositionAt,
   wordRanges,
 } from '../src/utils/readAlongSync';
@@ -228,4 +229,15 @@ test('counts the words of the paragraph already spoken', () => {
   const place = readingPlace(index, [{ timeSec: 0, wordIndex: 0 }, { timeSec: 100, wordIndex: 100 }], lengths, 23.6, 1000);
   assert.equal(place?.paragraphIndex, 2);
   assert.equal(place?.spokenWords, 3);
+});
+
+test('dims paragraphs the narration passes too fast to have read them', () => {
+  // Paragraphs 2–4 (words 20–49) pass in 1 s; paragraph 6 is read at a normal pace.
+  const anchors = [
+    { timeSec: 0, wordIndex: 19 },
+    { timeSec: 1, wordIndex: 50 },
+    { timeSec: 5, wordIndex: 60 },
+    { timeSec: 10, wordIndex: 72 },
+  ];
+  assert.deepEqual([...unspokenParagraphs(index, anchors)], [2, 3, 4]);
 });

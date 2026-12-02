@@ -313,6 +313,32 @@ export function wordPositionAt(index: BookIndex, anchors: SyncAnchor[], timeSec:
   };
 }
 
+/** Faster than anyone reads aloud: book words passed this fast were not narrated. */
+const SKIP_WORDS_PER_SEC = 6;
+
+/**
+ * Paragraphs the narration skips (abridged cuts, unread titles): every word
+ * lies between two anchors that the audio passes faster than speech allows.
+ * Whole paragraphs only, so a few misheard words never count.
+ */
+export function unspokenParagraphs(index: BookIndex, anchors: SyncAnchor[]): Set<number> {
+  const skipped = new Set<number>();
+  for (let k = 1; k < anchors.length; k++) {
+    const a = anchors[k - 1];
+    const b = anchors[k];
+    const gap = b.wordIndex - a.wordIndex - 1;
+    // Whisper sometimes squeezes two words into a split second: a gap needs 3+ words.
+    if (gap < 3 || gap / (b.timeSec - a.timeSec) < SKIP_WORDS_PER_SEC) continue;
+    // Paragraphs starting after word a and ending before word b.
+    for (let p = index.paragraphOfWord[a.wordIndex] + 1; p < index.firstWordOfParagraph.length; p++) {
+      const end = index.firstWordOfParagraph[p + 1] ?? index.words.length;
+      if (end > b.wordIndex) break;
+      if (end > index.firstWordOfParagraph[p]) skipped.add(p);
+    }
+  }
+  return skipped;
+}
+
 /** The paragraph being heard at `timeSec`: wordPositionAt rounded to the nearest word. */
 export function positionAt(index: BookIndex, anchors: SyncAnchor[], timeSec: number): SyncPosition | null {
   const position = wordPositionAt(index, anchors, timeSec);
