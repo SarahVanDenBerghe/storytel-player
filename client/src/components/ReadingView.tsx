@@ -129,11 +129,11 @@ function WordSpans({text, spoken}: {text: string; spoken: number}) {
     if (ranges.length === 0) return <>{text}</>;
     return (
         <>
-            {text.slice(0, ranges[0][0])}
             {ranges.map(([start], k) => (
-                // Each word carries the spaces and punctuation up to the next word.
+                // Each word carries the spaces and punctuation up to the next word; the
+                // first also carries what comes before it (an opening quote).
                 <span key={k} className={`ra-word ${k < spoken ? 'ra-spoken' : ''}`}>
-                    {text.slice(start, ranges[k + 1]?.[0] ?? text.length)}
+                    {text.slice(k === 0 ? 0 : start, ranges[k + 1]?.[0] ?? text.length)}
                 </span>
             ))}
         </>
