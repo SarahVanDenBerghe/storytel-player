@@ -39,6 +39,8 @@ export interface SyncSegment {
   start: number;
   end: number;
   text: string;
+  /** [start in seconds, word as spoken]; absent in books synced before word timings. */
+  words?: [number, string][];
 }
 
 export interface SyncPosition {
@@ -50,6 +52,51 @@ export interface SyncPosition {
 /** Lowercase, curly apostrophes made straight, words = runs of [a-z0-9']. */
 export function normalizeWords(text: string): string[] {
   return text.toLowerCase().replace(/[‘’ʼ]/g, "'").match(/[a-z0-9']+/g) ?? [];
+}
+
+/** Start and end character offsets of each word normalizeWords finds, in the original text. */
+export function wordRanges(text: string): [number, number][] {
+  // Lowercasing and the apostrophe swap keep the length for the text books use.
+  const normalized = text.toLowerCase().replace(/[‘’ʼ]/g, "'");
+  return [...normalized.matchAll(/[a-z0-9']+/g)].map((m) => [m.index!, m.index! + m[0].length]);
+}
+
+/** Book words before and after a window's matched start that its words may align to. */
+const ALIGN_BEFORE = 30;
+const ALIGN_AFTER = 60;
+
+/**
+ * One anchor per transcript word that lines up with the book (longest common
+ * subsequence of the window's words and the book words around its start).
+ * A match counts only next to another match, so a stray "the" does not.
+ */
+export function alignWindow(index: BookIndex, timed: { time: number; word: string }[], startWord: number): SyncAnchor[] {
+  const from = Math.max(0, startWord - ALIGN_BEFORE);
+  const to = Math.min(index.words.length, startWord + timed.length + ALIGN_AFTER);
+  const book = index.words.slice(from, to);
+  const n = timed.length;
+  const m = book.length;
+  if (n === 0 || m === 0) return [];
+  // lcs[i * (m + 1) + j]: longest common subsequence of timed[i..] and book[j..].
+  const lcs = new Uint16Array((n + 1) * (m + 1));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      lcs[i * (m + 1) + j] = timed[i].word === book[j]
+        ? lcs[(i + 1) * (m + 1) + j + 1] + 1
+        : Math.max(lcs[(i + 1) * (m + 1) + j], lcs[i * (m + 1) + j + 1]);
+    }
+  }
+  const pairs: [number, number][] = [];
+  for (let i = 0, j = 0; i < n && j < m;) {
+    if (timed[i].word === book[j]) pairs.push([i++, j++]);
+    else if (lcs[(i + 1) * (m + 1) + j] >= lcs[i * (m + 1) + j + 1]) i++;
+    else j++;
+  }
+  const adjacent = (a?: [number, number], b?: [number, number]) =>
+    !!a && !!b && b[0] - a[0] === 1 && b[1] - a[1] === 1;
+  return pairs
+    .filter((p, k) => adjacent(pairs[k - 1], p) || adjacent(p, pairs[k + 1]))
+    .map(([i, j]) => ({ timeSec: timed[i].time, wordIndex: from + j }));
 }
 
 /** Built once per book from the same paragraphs the reading view renders. */
@@ -163,18 +210,29 @@ export function longestIncreasing(anchors: SyncAnchor[]): SyncAnchor[] {
   return out.reverse();
 }
 
-/** Automatic anchors from a transcript, in time order and increasing in the book. */
+/**
+ * Automatic anchors from a transcript, in time order and strictly increasing
+ * in both time and book position. A window with word timings gives an anchor
+ * per aligned word; one without (synced before word timings) gives one at its start.
+ */
 export function matchTranscript(index: BookIndex, segments: SyncSegment[]): SyncAnchor[] {
   const sorted = [...segments].sort((a, b) => a.start - b.start);
   const anchors: SyncAnchor[] = [];
   for (const window of transcriptWindows(sorted)) {
     const words = window.flatMap((seg) => normalizeWords(seg.text));
     const match = matchWindow(index, words);
-    if (match && match.pairs >= MIN_PAIRS && match.confidence >= MIN_CONFIDENCE) {
+    if (!match || match.pairs < MIN_PAIRS || match.confidence < MIN_CONFIDENCE) continue;
+    if (window.every((seg) => seg.words)) {
+      const timed = window.flatMap((seg) => seg.words!.flatMap(([time, spoken]) =>
+        normalizeWords(spoken).map((word) => ({ time, word }))));
+      anchors.push(...alignWindow(index, timed, match.wordIndex));
+    } else {
       anchors.push({ timeSec: window[0].start, wordIndex: match.wordIndex });
     }
   }
-  return longestIncreasing(anchors);
+  anchors.sort((a, b) => a.timeSec - b.timeSec || a.wordIndex - b.wordIndex);
+  // Equal times would make a zero-length span between two anchors.
+  return longestIncreasing(anchors).filter((a, k, all) => k === 0 || a.timeSec > all[k - 1].timeSec);
 }
 
 /**
@@ -297,6 +355,8 @@ export interface ReadingPlace {
     fraction: number;
     /** The position comes from a nearby sync anchor. */
     synced: boolean;
+    /** Words of this paragraph already spoken (before the word being heard). */
+    spokenWords: number;
 }
 
 export function readingPlace(
@@ -316,7 +376,7 @@ export function readingPlace(
     if (index.words.length === 0) {
         // No word the sync can use (e.g. a script outside a-z): estimate by characters, at the paragraph start.
         const paragraphIndex = estimateParagraph(bookFraction, lengths);
-        return paragraphIndex < 0 ? null : {paragraphIndex, fraction: 0, synced: false};
+        return paragraphIndex < 0 ? null : {paragraphIndex, fraction: 0, synced: false, spokenWords: 0};
     }
     const lastWord = index.words.length - 1;
     const position = wordPositionAt(index, anchors, timeSec);
@@ -325,5 +385,10 @@ export function readingPlace(
     const paragraphIndex = index.paragraphOfWord[Math.floor(word)];
     const start = index.firstWordOfParagraph[paragraphIndex];
     const end = index.firstWordOfParagraph[paragraphIndex + 1] ?? index.words.length;
-    return {paragraphIndex, fraction: (word - start) / (end - start), synced: !!position?.synced};
+    return {
+        paragraphIndex,
+        fraction: (word - start) / (end - start),
+        synced: !!position?.synced,
+        spokenWords: Math.floor(word) - start,
+    };
 }

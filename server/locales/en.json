@@ -356,6 +356,7 @@
     "synced": "Synced",
     "finding": "Finding your place…",
     "findingDetail": "Syncing the book: {{done}} of {{total}} parts",
+    "syncingShort": "Syncing {{done}}/{{total}}",
     "playFromHere": "Click to play from here",
     "textSize": "Text size: {{size}} px",
     "chooseAnother": "Choose another EPUB",

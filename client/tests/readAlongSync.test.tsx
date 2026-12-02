@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  alignWindow,
   buildBookIndex,
   longestIncreasing,
   matchTranscript,
@@ -11,6 +12,7 @@ import {
   readingPlace,
   timeAtParagraph,
   wordPositionAt,
+  wordRanges,
 } from '../src/utils/readAlongSync';
 
 // 10 paragraphs of 10 distinct words each: word n is "wn", paragraph p holds words 10p–10p+9.
@@ -194,4 +196,36 @@ test('before any anchor, a part of a split audiobook starts at its share of the 
   assert.equal(readingPlace(index, [], lengths, 0, 1000, { n: 2, total: 2 })?.paragraphIndex, 5);
   // Halfway through part 2 of 2 is three quarters through the ebook.
   assert.equal(readingPlace(index, [], lengths, 500, 1000, { n: 2, total: 2 })?.paragraphIndex, 7);
+});
+
+test('word ranges point at the words normalizeWords finds', () => {
+  const text = '“Don’t,” she said.';
+  assert.deepEqual(wordRanges(text).map(([a, b]) => text.slice(a, b)), ['Don’t', 'she', 'said']);
+});
+
+test('aligns timed words to the book, skipping misheard and isolated matches', () => {
+  // Spoken: w40 w41 (misheard) w43 w44, then a stray w90 that only matches alone.
+  const timed = ['w40', 'w41', 'x', 'w43', 'w44', 'w90'].map((word, k) => ({ time: 100 + k, word }));
+  assert.deepEqual(alignWindow(index, timed, 40), [
+    { timeSec: 100, wordIndex: 40 },
+    { timeSec: 101, wordIndex: 41 },
+    { timeSec: 103, wordIndex: 43 },
+    { timeSec: 104, wordIndex: 44 },
+  ]);
+});
+
+test('a window with word timings gives an anchor per aligned word', () => {
+  const words: [number, string][] = Array.from({ length: 12 }, (_, k) => [30 + k * 0.5, `w${50 + k}`]);
+  const segments = [{ start: 30, end: 36, text: words.map(([, w]) => w).join(' '), words }];
+  const anchors = matchTranscript(index, segments);
+  assert.equal(anchors.length, 12);
+  assert.deepEqual(anchors[3], { timeSec: 31.5, wordIndex: 53 });
+});
+
+test('counts the words of the paragraph already spoken', () => {
+  const lengths = paragraphs.map((p) => p.text.length);
+  // Word 23.6 is being heard: words 20–22 of paragraph 2 are spoken.
+  const place = readingPlace(index, [{ timeSec: 0, wordIndex: 0 }, { timeSec: 100, wordIndex: 100 }], lengths, 23.6, 1000);
+  assert.equal(place?.paragraphIndex, 2);
+  assert.equal(place?.spokenWords, 3);
 });

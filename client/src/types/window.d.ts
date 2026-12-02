@@ -37,6 +37,8 @@ declare global {
     start: number;
     end: number;
     text: string;
+    /** [start in seconds, word as spoken]; absent in books synced before word timings. */
+    words?: [number, string][];
   }
 
   interface ReadAlongManualAnchor {

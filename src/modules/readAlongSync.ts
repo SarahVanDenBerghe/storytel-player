@@ -26,6 +26,8 @@ export interface TranscriptSegment {
   start: number;
   end: number;
   text: string;
+  /** [start in seconds, word as spoken] per word; absent in books synced before word timings. */
+  words?: [number, string][];
 }
 
 export interface ManualAnchor {
@@ -162,6 +164,24 @@ function isFinished(file: BookSyncFile | null): boolean {
   return new Set(file.chunksDone).size >= total;
 }
 
+/**
+ * Whisper's full JSON lists sub-word tokens: a token starting with a space
+ * starts a word, others ("ee", "'s", ".") continue it. "[_...]" tokens are
+ * timing markers, not speech.
+ */
+export function wordsFromTokens(tokens: any[], offsetSec: number): [number, string][] {
+  const words: [number, string][] = [];
+  for (const token of Array.isArray(tokens) ? tokens : []) {
+    const text = typeof token?.text === 'string' ? token.text : '';
+    const from = Number(token?.offsets?.from);
+    if (!text || text.startsWith('[_') || !Number.isFinite(from)) continue;
+    const last = words[words.length - 1];
+    if (last && !text.startsWith(' ')) last[1] += text;
+    else words.push([Math.round((offsetSec + from / 1000) * 100) / 100, text.trim()]);
+  }
+  return words.filter(([, w]) => w.length > 0);
+}
+
 export function createReadAlongSync(options: ReadAlongSyncOptions) {
   const { userDataDir, downloadsDirs, onProgress } = options;
   const dataDir = path.join(userDataDir, 'readAlong');
@@ -245,7 +265,7 @@ export function createReadAlongSync(options: ReadAlongSyncOptions) {
       await run(job, tools.whisper, [
         '-m', modelPath, '-f', wav,
         '-t', '3', '-mc', '64',
-        '-oj', '-of', base, '-np',
+        '-ojf', '-of', base, '-np',
       ]);
       if (job.cancelled) return [];
       const json = JSON.parse(await fs.promises.readFile(`${base}.json`, 'utf8'));
@@ -256,7 +276,12 @@ export function createReadAlongSync(options: ReadAlongSyncOptions) {
         const from = Number(item?.offsets?.from);
         const to = Number(item?.offsets?.to);
         if (!text || !Number.isFinite(from) || !Number.isFinite(to)) continue;
-        segments.push({ start: offset + from / 1000, end: offset + to / 1000, text });
+        segments.push({
+          start: offset + from / 1000,
+          end: offset + to / 1000,
+          text,
+          words: wordsFromTokens(item?.tokens, offset),
+        });
       }
       return segments;
     } finally {

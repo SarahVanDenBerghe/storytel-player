@@ -7,7 +7,7 @@ import {EpubParagraph, parseEpub} from '../utils/epub';
 import {cleanBookTitle} from '../utils/helpers';
 import {Chapter} from '../interfaces/chapters';
 import {bookChapterList} from '../utils/bookChapters';
-import {BookIndex, buildBookIndex, matchTranscript, ReadingPlace, readingPlace, SyncAnchor, timeAtParagraph} from '../utils/readAlongSync';
+import {BookIndex, buildBookIndex, matchTranscript, ReadingPlace, readingPlace, SyncAnchor, timeAtParagraph, wordRanges} from '../utils/readAlongSync';
 import storage from '../utils/storage';
 import {ensureAudioDownloaded, shareEpubWithOtherParts, takeEpubFromOtherParts} from '../utils/readAlongAudio';
 import TextSizeMenu from './TextSizeMenu';
@@ -119,11 +119,13 @@ const OpenBookIcon = ({size, strokeWidth}: {size: number; strokeWidth: number}) 
 
 // Memoised so a playback tick only re-renders the paragraphs whose state changed.
 // All paragraphs share one colour; read text fades through the scroller's mask (followFade).
-const Paragraph = React.memo(function Paragraph({index, text, heading, current, title}: {
+const Paragraph = React.memo(function Paragraph({index, text, heading, current, spokenChars, title}: {
     index: number;
     text: string;
     heading: boolean;
     current: boolean;
+    /** Current paragraph, synced: characters already spoken, shown dimmed. */
+    spokenChars?: number;
     /** Set when a click plays from this paragraph; it then highlights on hover. */
     title?: string;
 }) {
@@ -138,7 +140,7 @@ const Paragraph = React.memo(function Paragraph({index, text, heading, current, 
             aria-current={current ? 'true' : undefined}
             className={`mb-[0.6em] text-[var(--ra-text)] ${headingStyle} ${clickable}`}
         >
-            {text}
+            {spokenChars ? <><span className="ra-spoken">{text.slice(0, spokenChars)}</span>{text.slice(spokenChars)}</> : text}
         </Tag>
     );
 });
@@ -465,6 +467,10 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
     const place = placeAt(audio.currentTime);
     const currentIndex = place ? place.paragraphIndex : -1;
     const isSynced = !!place?.synced;
+    // Dim what was already read: earlier paragraphs by CSS, this one up to the word being heard.
+    const spokenChars = isSynced && place && paragraphs && place.spokenWords > 0
+        ? wordRanges(paragraphs[place.paragraphIndex].text)[place.spokenWords]?.[0]
+        : undefined;
 
     const syncProgress = syncData?.progress ?? null;
     const chip: 'synced' | 'preparing' | 'finding' | 'estimated' = isSynced
@@ -669,6 +675,7 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
                             ? {fontSize: Math.min(textSize, POPOUT_MAX_TEXT_SIZE) - POPOUT_TEXT_SHRINK}
                             : {fontSize: textSize, maxWidth: textWidth}}
                         onClick={handleArticleClick}
+                        data-dim-spoken={isSynced ? '' : undefined}
                     >
                         {paragraphs.map((p, i) => (
                             <Paragraph
@@ -677,6 +684,7 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
                                 text={p.text}
                                 heading={p.heading}
                                 current={i === currentIndex}
+                                spokenChars={i === currentIndex ? spokenChars : undefined}
                                 title={setPlaceTitle}
                             />
                         ))}
@@ -751,6 +759,17 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
             >
                 {view === 'ready' && (
                     <>
+                        {/* The rest of the book still syncing, once the centred status is gone. */}
+                        {!findingPlace && syncProgress?.state === 'running' && syncProgress.chunksTotal > 0 && (
+                            <span
+                                role="status"
+                                title={t('readAlong.findingDetail', {done: syncProgress.chunksDone, total: syncProgress.chunksTotal})}
+                                className="inline-flex items-center gap-1.5 h-7 px-2.5 text-[12px] font-medium whitespace-nowrap tabular-nums text-[#9CA3AF]"
+                            >
+                                <span aria-hidden="true" className="w-3 h-3 rounded-full border-2 border-[var(--ra-line)] border-t-[#FF5100] animate-spin"/>
+                                {t('readAlong.syncingShort', {done: syncProgress.chunksDone, total: syncProgress.chunksTotal})}
+                            </span>
+                        )}
                         {/* Only when the place is estimated (no sync); preparing and syncing show centred. */}
                         {currentIndex >= 0 && chip === 'estimated' && (
                             <span
