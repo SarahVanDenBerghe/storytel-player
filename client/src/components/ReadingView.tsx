@@ -52,6 +52,9 @@ const popoutReadingLine = (height: number) => {
 const SEEK_JUMP_SEC = 3;
 // Between two reports of the audio time, predict at most this far ahead (audio seconds).
 const MAX_PREDICTION_SEC = 1;
+// While playing, the scroll eases towards the spoken place with this time constant,
+// so pauses and short dialogue lines blend into one steady glide instead of hops.
+const SCROLL_EASE_SEC = 1;
 // While following, text above the reading line fades out towards the top of the
 // scroller; the spoken line and everything below it stay fully visible.
 const followFade = (line: number) => `linear-gradient(to bottom, rgba(0, 0, 0, 0.12), #000 calc(${line * 100}% - 2em))`;
@@ -222,6 +225,8 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
     const followingRef = useRef(true);
     // scrollTop as read back after our own last write: a scroll event at this value is ours.
     const lastScrollTopRef = useRef<number | null>(null);
+    // The eased scroll position, unrounded (scrollTop rounds to device pixels).
+    const easedTopRef = useRef<number | null>(null);
     // The last reported audio time, when it was reported and the rate then: the base for prediction.
     const reportRef = useRef({time: 0, at: 0, rate: 1, playing: false});
     const placeAtRef = useRef<(timeSec: number) => ReadingPlace | null>(() => null);
@@ -548,7 +553,8 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
 
     // Follow mode, teleprompter style: the spoken word stays on the reading line.
     // Every programmatic scroll goes through here.
-    const scrollToPlace = useCallback((timeSec: number) => {
+    // `dtSec` (animation frames only) eases towards the place; without it, it snaps.
+    const scrollToPlace = useCallback((timeSec: number, dtSec?: number) => {
         const scroller = scrollerRef.current;
         const place = placeAtRef.current(timeSec);
         const el = place ? articleRef.current?.children[place.paragraphIndex] as HTMLElement | undefined : undefined;
@@ -560,7 +566,15 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
         const y = el.offsetTop + place.fraction * span;
         const maxTop = scroller.scrollHeight - scroller.clientHeight;
         const h = scroller.clientHeight;
-        const top = Math.min(Math.max(y - (isPopout ? popoutReadingLine(h) : READING_LINE) * h, 0), maxTop);
+        const target = Math.min(Math.max(y - (isPopout ? popoutReadingLine(h) : READING_LINE) * h, 0), maxTop);
+        // Start from where the text really is if anything else moved it since our last write.
+        const moved = lastScrollTopRef.current === null || Math.abs(scroller.scrollTop - lastScrollTopRef.current) > 1;
+        const from = moved || easedTopRef.current === null ? scroller.scrollTop : easedTopRef.current;
+        // More than a screen away (a seek, a resize): go straight there.
+        const top = dtSec !== undefined && Math.abs(target - from) < h
+            ? from + (target - from) * (1 - Math.exp(-dtSec / SCROLL_EASE_SEC))
+            : target;
+        easedTopRef.current = top;
         if (Math.abs(top - scroller.scrollTop) >= 0.5) scroller.scrollTop = top;
         // Read back: the browser may round or clamp what we wrote.
         lastScrollTopRef.current = scroller.scrollTop;
@@ -585,11 +599,15 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
     useEffect(() => {
         if (!animate) return;
         let frame = 0;
+        let last = performance.now();
         const tick = () => {
+            const now = performance.now();
+            const dt = Math.min((now - last) / 1000, 0.1);
+            last = now;
             if (followingRef.current) {
                 const {time, at, rate} = reportRef.current;
-                const ahead = Math.min(Math.max(((performance.now() - at) / 1000) * rate, 0), MAX_PREDICTION_SEC);
-                scrollToPlace(time + ahead);
+                const ahead = Math.min(Math.max(((now - at) / 1000) * rate, 0), MAX_PREDICTION_SEC);
+                scrollToPlace(time + ahead, dt);
             }
             frame = requestAnimationFrame(tick);
         };
