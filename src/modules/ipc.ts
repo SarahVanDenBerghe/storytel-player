@@ -489,6 +489,25 @@ export class IpcManager {
     ipcMain.on('readAlong:popout-restore', (event) => {
       if (event.sender === this.windowManager.getReadAlongBubble()?.webContents) this.windowManager.restoreReadAlongPopout();
     });
+    // The pop-out's speed and text-size menus are native macOS menus, so they can
+    // reach past the window's edge on a short pop-out. Resolves with the chosen
+    // item's index, or null when the menu closes without a choice.
+    ipcMain.handle('readAlong:popout-menu', (event: IpcMainInvokeEvent, items: unknown, x: unknown, y: unknown) => {
+      const popout = this.windowManager.getReadAlongPopout();
+      if (!popout || event.sender !== popout.webContents) return null;
+      if (!Array.isArray(items) || !isNumber(x) || !isNumber(y)) throw new Error('Invalid menu');
+      return new Promise<number | null>((resolve) => {
+        const menu = Menu.buildFromTemplate(items.map((item: { label?: unknown; checked?: unknown }, index) => ({
+          label: String(item?.label ?? ''),
+          type: 'checkbox',
+          checked: item?.checked === true,
+          click: () => resolve(index),
+        })));
+        // On macOS the close callback runs before the item's click: wait a tick
+        // so a choice wins over "closed without a choice".
+        menu.popup({ window: popout, x: Math.round(x), y: Math.round(y), callback: () => setTimeout(() => resolve(null), 0) });
+      });
+    });
     ipcMain.on('readAlong:window-resize', (event, phase: unknown, edge: unknown, dx: unknown, dy: unknown) => {
       if ((phase === 'start' || phase === 'move' || phase === 'end') && typeof edge === 'string'
         && /^(n|s|e|w|ne|nw|se|sw)$/.test(edge) && isNumber(dx) && isNumber(dy)) {

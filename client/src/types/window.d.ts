@@ -161,6 +161,8 @@ declare global {
       minimizePopout: () => void;
       /** Bubble: bring the pop-out back. */
       restorePopout: () => void;
+      /** Pop-out: show a native menu at (x, y) in the window; resolves with the chosen index, or null. */
+      popupMenu: (items: {label: string; checked: boolean}[], x: number, y: number) => Promise<number | null>;
       /** Pop-out or bubble: move its own window; dx/dy are the pointer's travel since 'start'. */
       dragWindow: (phase: 'start' | 'move' | 'end', dx: number, dy: number) => void;
       /** Pop-out: resize from a visible edge; `edge` names the moving sides ('n', 'se', ...). */

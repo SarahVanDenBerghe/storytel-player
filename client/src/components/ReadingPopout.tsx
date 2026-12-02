@@ -6,7 +6,6 @@ import {PLAYBACK_RATES} from '../contexts/AudioContext';
 import storage from '../utils/storage';
 import {SKIP_BACKWARD_SECONDS, SKIP_FORWARD_SECONDS} from '../config/player';
 import SkipIcon from './SkipIcon';
-import TextSizeMenu from './TextSizeMenu';
 import {ResizeEdge, startWindowResize, useWindowDrag} from '../hooks/useWindowDrag';
 
 const focusRing = 'focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5100]';
@@ -24,19 +23,8 @@ const POPOUT_THEME_KEY = 'readAlong.popoutTheme';
 
 const control = (c: ReadAlongPopoutControl) => window.electronEpub?.popoutControl(c);
 
-// Speed and text-size menus: the same look as the player bar's speed and Chapters menus.
+// Speed and text-size buttons; their menus are native macOS menus (see openMenu).
 const menuBtn = `h-7 px-2 flex items-center justify-center rounded-[8px] text-[12px] font-semibold tabular-nums text-[var(--ra-text)] glass hover:text-[var(--ra-strong)] transition-colors ${focusRing}`;
-const popoverClass = 'absolute top-full right-0 mt-1 animate-pop-in origin-top-right w-32 max-h-[calc(100vh-44px-var(--ra-vh-trim,0px))] overflow-y-auto glass-menu p-1.5 z-50 flex flex-col gap-0.5 select-none';
-const popoverItem = (selected: boolean) =>
-    `w-full text-left px-3 py-1.5 rounded-[8px] text-xs font-semibold flex items-center justify-between transition-colors ${focusRing} ${
-        selected ? 'bg-[#FF5100] text-white' : 'text-[var(--ra-text)] hover:bg-[var(--ra-fill)] hover:text-[var(--ra-strong)]'
-    }`;
-const CheckIcon = () => (
-    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/>
-    </svg>
-);
-
 // The window is transparent around the visible pop-out: this padding holds its
 // soft shadow. Must match POPOUT_INSET in src/modules/window.ts.
 const WINDOW_INSET = 32;
@@ -122,28 +110,27 @@ function ReadingPopout({initialBookId}: {initialBookId: string}) {
     // to a bottom corner on release; see useWindowDrag). Its buttons stay buttons.
     const drag = useWindowDrag();
     const onStripPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-        if ((e.target as Element).closest('button, [role="group"]')) return;
+        if ((e.target as Element).closest('button')) return;
         drag.onPointerDown(e);
     };
 
-    const [menu, setMenu] = useState<'speed' | null>(null);
-    const [textSizeMenuOpen, setTextSizeMenuOpen] = useState(false);
-    const menusRef = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        if (!menu) return;
-        const closeOutside = (e: MouseEvent) => {
-            if (!menusRef.current?.contains(e.target as Node)) setMenu(null);
-        };
-        const closeOnEscape = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setMenu(null);
-        };
-        document.addEventListener('mousedown', closeOutside);
-        document.addEventListener('keydown', closeOnEscape);
-        return () => {
-            document.removeEventListener('mousedown', closeOutside);
-            document.removeEventListener('keydown', closeOnEscape);
-        };
-    }, [menu]);
+    // Native menus can reach past the window's edge, so a short pop-out never
+    // squeezes them. The top strip stays visible while one is open.
+    const [menuOpen, setMenuOpen] = useState(false);
+    const openMenu = async <T,>(e: React.MouseEvent<HTMLButtonElement>, options: T[], label: (option: T) => string, selected: T, onPick: (option: T) => void) => {
+        const api = window.electronEpub;
+        if (!api || menuOpen) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        setMenuOpen(true);
+        try {
+            const index = await api.popupMenu(options.map((option) => ({label: label(option), checked: option === selected})), rect.left, rect.bottom + 4);
+            if (index !== null && options[index] !== undefined) onPick(options[index]);
+        } catch (err) {
+            console.error('Read along pop-out: cannot open the menu', err);
+        } finally {
+            setMenuOpen(false);
+        }
+    };
 
     // The window around the visible pop-out is transparent.
     const [idle, setIdle] = useState(false);
@@ -161,8 +148,7 @@ function ReadingPopout({initialBookId}: {initialBookId: string}) {
     }, []);
 
     return (
-        // --ra-vh-trim: the menus size themselves to the window height (100vh), which includes the padding.
-        <div className="h-screen w-screen" style={{padding: WINDOW_INSET, '--ra-vh-trim': `${2 * WINDOW_INSET}px`} as React.CSSProperties}>
+        <div className="h-screen w-screen" style={{padding: WINDOW_INSET}}>
         <div
             onPointerMove={wake}
             onPointerDown={wake}
@@ -181,7 +167,7 @@ function ReadingPopout({initialBookId}: {initialBookId: string}) {
             <div
                 onPointerDown={onStripPointerDown}
                 onClickCapture={drag.onClickCapture}
-                className={`absolute inset-x-0 top-0 z-40 h-10 px-2.5 flex items-center justify-between ${menu || textSizeMenuOpen ? 'opacity-100' : `${onHover} -translate-y-1 group-hover/controls:translate-y-0 has-[:focus-visible]:translate-y-0`}`}
+                className={`absolute inset-x-0 top-0 z-40 h-10 px-2.5 flex items-center justify-between ${menuOpen ? 'opacity-100' : `${onHover} -translate-y-1 group-hover/controls:translate-y-0 has-[:focus-visible]:translate-y-0`}`}
             >
                 {/* The macOS window dots: close, and minimize to a bubble in the screen corner. */}
                 <div className="group/lights flex items-center gap-2">
@@ -209,49 +195,38 @@ function ReadingPopout({initialBookId}: {initialBookId: string}) {
                     </button>
                 </div>
 
-                <div ref={menusRef} className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5">
                     {playback?.bookId && (
-                        <div className="relative">
-                            <button
-                                type="button"
-                                onClick={() => setMenu(menu === 'speed' ? null : 'speed')}
-                                aria-label={t('player.speed')}
-                                aria-expanded={menu === 'speed'}
-                                title={t('player.speed')}
-                                className={menuBtn}
-                            >
-                                {playbackRate}×
-                            </button>
-                            {menu === 'speed' && (
-                                <div className={popoverClass} role="group" aria-label={t('player.speed')}>
-                                    {PLAYBACK_RATES.map((rate) => (
-                                        <button
-                                            key={rate}
-                                            type="button"
-                                            onClick={() => {
-                                                control({type: 'setSpeed', rate});
-                                                setMenu(null);
-                                            }}
-                                            className={popoverItem(playbackRate === rate)}
-                                        >
-                                            <span>{rate}×</span>
-                                            {playbackRate === rate && <CheckIcon/>}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
+                        <button
+                            type="button"
+                            onClick={(e) => openMenu(e, PLAYBACK_RATES, (rate) => `${rate}×`, playbackRate, (rate) => control({type: 'setSpeed', rate}))}
+                            aria-label={t('player.speed')}
+                            aria-haspopup="menu"
+                            title={t('player.speed')}
+                            className={menuBtn}
+                        >
+                            {playbackRate}×
+                        </button>
                     )}
-                    <TextSizeMenu
-                        value={Math.min(textSize, POPOUT_MAX_TEXT_SIZE)}
-                        sizes={TEXT_SIZE_STEPS.filter((size) => size <= POPOUT_MAX_TEXT_SIZE)}
-                        onChange={(size) => {
-                            setTextSize(size);
-                            window.electronEpub?.setTextSize(size).catch(() => undefined);
-                        }}
-                        buttonClassName={`${menuBtn} font-normal text-[14px]`}
-                        onOpenChange={setTextSizeMenuOpen}
-                    />
+                    <button
+                        type="button"
+                        onClick={(e) => openMenu(
+                            e,
+                            TEXT_SIZE_STEPS.filter((size) => size <= POPOUT_MAX_TEXT_SIZE),
+                            (size) => t('readAlong.textSizeOption', {size}),
+                            Math.min(textSize, POPOUT_MAX_TEXT_SIZE),
+                            (size) => {
+                                setTextSize(size);
+                                window.electronEpub?.setTextSize(size).catch(() => undefined);
+                            },
+                        )}
+                        aria-label={t('readAlong.textSize', {size: Math.min(textSize, POPOUT_MAX_TEXT_SIZE)})}
+                        aria-haspopup="menu"
+                        title={t('readAlong.textSize', {size: Math.min(textSize, POPOUT_MAX_TEXT_SIZE)})}
+                        className={`${menuBtn} font-serif font-normal text-[14px]`}
+                    >
+                        Aa
+                    </button>
                     <button
                         type="button"
                         onClick={toggleTheme}

@@ -162,6 +162,8 @@ contextBridge.exposeInMainWorld('electronEpub', {
   isPopoutOpen: (): Promise<boolean> => ipcRenderer.invoke('readAlong:popout-is-open'),
   minimizePopout: (): void => ipcRenderer.send('readAlong:popout-minimize'),
   restorePopout: (): void => ipcRenderer.send('readAlong:popout-restore'),
+  popupMenu: (items: { label: string; checked: boolean }[], x: number, y: number): Promise<number | null> =>
+    ipcRenderer.invoke('readAlong:popout-menu', items, x, y),
   dragWindow: (phase: 'start' | 'move' | 'end', dx: number, dy: number): void =>
     ipcRenderer.send('readAlong:window-drag', phase, dx, dy),
   resizeWindow: (phase: 'start' | 'move' | 'end', edge: string, dx: number, dy: number): void =>
