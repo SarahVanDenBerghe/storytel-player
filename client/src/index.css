@@ -289,3 +289,8 @@ article[data-dim-spoken] .ra-spoken,
 .ra-word {
   transition: color 0.6s ease-out;
 }
+/* Whole paragraphs fade too: a seek, or a skipped paragraph found while syncing. The
+   background keeps the quick hover fill of clickable paragraphs. */
+article > .ra-paragraph {
+  transition: color 0.6s ease-out, background-color 0.15s ease-out;
+}

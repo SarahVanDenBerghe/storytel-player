@@ -161,7 +161,7 @@ const Paragraph = React.memo(function Paragraph({index, text, heading, current, 
             data-index={index}
             title={title}
             aria-current={current ? 'true' : undefined}
-            className={`mb-[0.6em] text-[var(--ra-text)] ${unspoken ? 'ra-unspoken' : ''} ${headingStyle} ${clickable}`}
+            className={`ra-paragraph mb-[0.6em] text-[var(--ra-text)] ${unspoken ? 'ra-unspoken' : ''} ${headingStyle} ${clickable}`}
         >
             {spokenWords === undefined ? text : <WordSpans text={text} spoken={spokenWords}/>}
         </Tag>
@@ -504,6 +504,12 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
     // The previous paragraph keeps its word spans, so its last words finish fading; the next
     // one gets them ahead, so its first word fades too instead of mounting already dim.
     const spokenWords = isSynced && place ? place.spokenWords : 0;
+    // Word spans (so each word fades on its own) from two paragraphs back, so short
+    // paragraphs finish fading, up to the next spoken one past any skipped paragraphs,
+    // so its first word is ready to fade.
+    const wordSpansFrom = currentIndex - 2;
+    let wordSpansTo = currentIndex + 1;
+    while (unspoken?.has(wordSpansTo)) wordSpansTo++;
 
     const syncProgress = syncData?.progress ?? null;
     const chip: 'synced' | 'preparing' | 'finding' | 'estimated' = isSynced
@@ -763,7 +769,8 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
                                 text={p.text}
                                 heading={p.heading}
                                 current={i === currentIndex}
-                                spokenWords={i === currentIndex ? spokenWords : i === currentIndex - 1 ? Infinity : i === currentIndex + 1 ? 0 : undefined}
+                                spokenWords={currentIndex < 0 || i < wordSpansFrom || i > wordSpansTo ? undefined
+                                    : i < currentIndex ? Infinity : i === currentIndex ? spokenWords : 0}
                                 unspoken={!!unspoken?.has(i)}
                                 title={setPlaceTitle}
                             />
