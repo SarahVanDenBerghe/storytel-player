@@ -268,6 +268,8 @@ export interface SyncWordPosition {
   wordIndex: number;
   /** True when an anchor lies within 60 s of the asked time. */
   synced: boolean;
+  /** Narration speed here (audio time), from the anchors used for this position. */
+  wordsPerSec: number;
 }
 
 /**
@@ -283,6 +285,7 @@ export function wordPositionAt(index: BookIndex, anchors: SyncAnchor[], timeSec:
 
   let wordIndex: number;
   let nearestSec: number;
+  let wordsPerSec: number;
   if (timeSec < first.timeSec || timeSec > last.timeSec) {
     const before = timeSec < first.timeSec;
     const edge = before ? first : last;
@@ -290,7 +293,8 @@ export function wordPositionAt(index: BookIndex, anchors: SyncAnchor[], timeSec:
     const r = anchors.length > 1
       ? (before ? rate(anchors[0], anchors[1]) : rate(anchors[anchors.length - 2], last))
       : null;
-    wordIndex = edge.wordIndex + (r ?? FALLBACK_WORDS_PER_SEC) * (timeSec - edge.timeSec);
+    wordsPerSec = r ?? FALLBACK_WORDS_PER_SEC;
+    wordIndex = edge.wordIndex + wordsPerSec * (timeSec - edge.timeSec);
   } else {
     // Last anchor at or before timeSec.
     let lo = 0;
@@ -303,13 +307,15 @@ export function wordPositionAt(index: BookIndex, anchors: SyncAnchor[], timeSec:
     const a = anchors[lo];
     const b = anchors[Math.min(lo + 1, anchors.length - 1)];
     const span = b.timeSec - a.timeSec;
-    wordIndex = span > 0 ? a.wordIndex + ((b.wordIndex - a.wordIndex) * (timeSec - a.timeSec)) / span : a.wordIndex;
+    wordsPerSec = rate(a, b) ?? FALLBACK_WORDS_PER_SEC;
+    wordIndex = span > 0 ? a.wordIndex + wordsPerSec * (timeSec - a.timeSec) : a.wordIndex;
     nearestSec = Math.min(timeSec - a.timeSec, b.timeSec - timeSec);
   }
 
   return {
     wordIndex: Math.min(Math.max(wordIndex, 0), index.words.length - 1),
     synced: nearestSec <= SYNCED_SEC,
+    wordsPerSec,
   };
 }
 
@@ -383,6 +389,8 @@ export interface ReadingPlace {
     synced: boolean;
     /** Words of this paragraph already spoken, counting the word being heard. */
     spokenWords: number;
+    /** Narration speed here in words per second of audio time (from the sync only). */
+    wordsPerSec?: number;
 }
 
 export function readingPlace(
@@ -416,5 +424,6 @@ export function readingPlace(
         fraction: (word - start) / (end - start),
         synced: !!position?.synced,
         spokenWords: Math.floor(word) - start + 1,
+        wordsPerSec: position?.wordsPerSec,
     };
 }

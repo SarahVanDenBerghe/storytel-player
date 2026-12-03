@@ -52,6 +52,8 @@ const popoutReadingLine = (height: number) => {
 const SEEK_JUMP_SEC = 3;
 // Between two reports of the audio time, predict at most this far ahead (audio seconds).
 const MAX_PREDICTION_SEC = 1;
+// The longest a spoken word takes to fade (see --ra-word-fade in index.css).
+const MAX_WORD_FADE_SEC = 0.6;
 // While playing, the scroll follows the spoken place like a damped spring (roughly
 // this many seconds behind), so its speed changes gradually: pauses and short
 // dialogue lines blend into one steady glide, with no lurch when motion starts.
@@ -509,6 +511,10 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
     // The previous paragraph keeps its word spans, so its last words finish fading; the next
     // one gets them ahead, so its first word fades too instead of mounting already dim.
     const spokenWords = isSynced && place ? place.spokenWords : 0;
+    // A word fades for as long as it is heard (until the next word starts), at most 0.6 s.
+    const wordFadeSec = isSynced && place?.wordsPerSec
+        ? Math.min(1 / (place.wordsPerSec * (audio.playbackRate || 1)), MAX_WORD_FADE_SEC)
+        : MAX_WORD_FADE_SEC;
     // Word spans (so each word fades on its own) from two paragraphs back, so short
     // paragraphs finish fading, up to the next spoken one past any skipped paragraphs,
     // so its first word is ready to fade.
@@ -764,9 +770,12 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
                     <article
                         ref={articleRef}
                         className={`${isPopout ? 'max-w-[660px]' : ''} mx-auto font-serif select-text transition-opacity duration-200 ease-out ${isPopout ? 'leading-[1.6]' : 'leading-[1.75]'} ${revealed ? 'opacity-100' : 'opacity-0'}`}
-                        style={isPopout
-                            ? {fontSize: Math.min(textSize, POPOUT_MAX_TEXT_SIZE) - POPOUT_TEXT_SHRINK}
-                            : {fontSize: textSize, maxWidth: textWidth}}
+                        style={{
+                            ...(isPopout
+                                ? {fontSize: Math.min(textSize, POPOUT_MAX_TEXT_SIZE) - POPOUT_TEXT_SHRINK}
+                                : {fontSize: textSize, maxWidth: textWidth}) as React.CSSProperties,
+                            '--ra-word-fade': `${wordFadeSec.toFixed(2)}s`,
+                        } as React.CSSProperties}
                         onClick={handleArticleClick}
                         data-dim-spoken={isSynced ? '' : undefined}
                     >
