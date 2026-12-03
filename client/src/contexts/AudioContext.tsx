@@ -237,11 +237,17 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   // another device. Before playing on, and when the window is shown again, take Storytel's
   // position if it is newer than this app's last save; otherwise playing on here would
   // also send the old position back to Storytel.
-  const catchUpWithOtherDevices = useCallback(async () => {
+  // `onPlay`: Play does not wait for Storytel; the audio starts at once and moves over
+  // if Storytel answers with a newer place a moment later.
+  const catchUpWithOtherDevices = useCallback(async (onPlay = false) => {
     const cid = activeConsumableIdRef.current;
-    if (!cid || !audioRef.current || !audioRef.current.paused) return;
+    if (!cid || !audioRef.current || (!onPlay && !audioRef.current.paused)) return;
+    const startSec = audioRef.current.currentTime;
     const [remote, local] = await Promise.all([readRemotePosition(cid), readLocalPosition(cid)]);
-    if (!remote?.updatedAt || !audioRef.current.paused || activeConsumableIdRef.current !== cid) return;
+    if (!remote?.updatedAt || !audioRef.current || activeConsumableIdRef.current !== cid) return;
+    if (!onPlay && !audioRef.current.paused) return;
+    // A seek or skip meanwhile: that place was chosen here, keep it.
+    if (Math.abs(audioRef.current.currentTime - startSec) > 5) return;
     if (local && Date.parse(local.updatedAt) >= Date.parse(remote.updatedAt)) return;
     // Our own last save comes back from Storytel a moment later: same spot, no jump.
     if (Math.abs(remote.position - audioRef.current.currentTime * 1000) < 2000) return;
@@ -603,7 +609,8 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     if (isPlaying) {
       audioRef.current.pause();
     } else {
-      catchUpWithOtherDevices().finally(requestPlay);
+      requestPlay();
+      catchUpWithOtherDevices(true);
     }
   }, [isPlaying, audioSrc, activeBookId, activeBook, loadBook, catchUpWithOtherDevices, requestPlay]);
 
