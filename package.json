@@ -21,7 +21,7 @@
     "install-all": "npm install && cd server && npm install && cd ../client && npm install",
     "test": "npm --prefix client test && npm --prefix server test && node --test scripts/tests/*.test.cjs",
     "electron:build": "tsc -p tsconfig.electron.json && npm run native:build",
-    "native:build": "clang -dynamiclib -undefined dynamic_lookup -O2 -I\"$(dirname \"$(dirname \"$(node -p process.execPath)\")\")/include/node\" -framework CoreFoundation native/space-layer.c -o dist/electron/space-layer.node",
+    "native:build": "clang -dynamiclib -undefined dynamic_lookup -O2 -I\"$(dirname \"$(dirname \"$(node -p process.execPath)\")\")/include/node\" -framework CoreFoundation native/space-layer.c -o dist/electron/space-layer.node && clang -dynamiclib -undefined dynamic_lookup -O2 -I\"$(dirname \"$(dirname \"$(node -p process.execPath)\")\")/include/node\" -framework CoreFoundation -framework CoreGraphics native/window-at.c -o dist/electron/window-at.node",
     "electron": "npm run electron:build && electron .",
     "electron:dev": "npm run server:build && npm run electron:build && cross-env NODE_ENV=development electron .",
     "electron:debug": "npm run server:build && npm run electron:build && cross-env NODE_ENV=development IS_DEBUG=true electron .",

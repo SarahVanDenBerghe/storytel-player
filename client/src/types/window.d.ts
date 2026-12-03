@@ -57,6 +57,19 @@ declare global {
     playbackRate: number;
   }
 
+  /**
+   * The read-along pop-out's light/dark theme (src/modules/popoutTheme.ts). In
+   * dynamic mode it is remembered per app whose window sits behind the pop-out.
+   */
+  interface PopoutThemeState {
+    mode: 'dynamic' | 'static';
+    defaultTheme: 'light' | 'dark';
+    /** The theme the pop-out should show now. */
+    theme: 'light' | 'dark';
+    /** The app behind the pop-out; null in static mode or when nothing is behind it. */
+    app: string | null;
+  }
+
   /** What the read-along pop-out, or the network remote, asks the main window's player to do. */
   type ReadAlongPopoutControl =
     | { type: 'seek'; timeSec: number }
@@ -155,6 +168,14 @@ declare global {
       setTextSize: (size: number) => Promise<void>;
       /** Returns an unsubscribe function. */
       onTextSizeChange: (callback: (size: number) => void) => () => void;
+      /** The pop-out theme state, with a fresh lookup of the app behind the pop-out. */
+      getPopoutTheme: () => Promise<PopoutThemeState>;
+      /** Flips the theme shown now: for the app behind the pop-out (dynamic), or else the default. */
+      togglePopoutTheme: () => Promise<PopoutThemeState>;
+      /** Saves the mode and/or default theme; resolves with the new state. */
+      setPopoutThemeSettings: (patch: {mode?: 'dynamic' | 'static'; defaultTheme?: 'light' | 'dark'}) => Promise<PopoutThemeState>;
+      /** Sent to every window when the theme or the app behind the pop-out changes. Returns an unsubscribe function. */
+      onPopoutTheme: (callback: (state: PopoutThemeState) => void) => () => void;
       /** Opens the always-on-top pop-out reading window, or focuses it when open. */
       openPopout: (bookId: string) => Promise<void>;
       closePopout: () => Promise<void>;

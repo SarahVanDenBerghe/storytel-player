@@ -19,8 +19,6 @@ const onHover = 'opacity-0 group-hover/controls:opacity-100 has-[:focus-visible]
 // The controls hide after this long without mouse movement, even with the mouse over the window.
 const IDLE_HIDE_MS = 10_000;
 
-const POPOUT_THEME_KEY = 'readAlong.popoutTheme';
-
 const control = (c: ReadAlongPopoutControl) => window.electronEpub?.popoutControl(c);
 
 // Speed and text-size buttons; their menus are native macOS menus (see openMenu).
@@ -95,15 +93,28 @@ function ReadingPopout({initialBookId}: {initialBookId: string}) {
         return window.electronEpub?.onTextSizeChange(apply);
     }, []);
 
-    // Light or dark, for this window only; remembered in electron-store.
+    // Light or dark; the main process owns it (see src/modules/popoutTheme.ts).
     const [light, setLight] = useState(false);
     useEffect(() => {
-        storage.get(POPOUT_THEME_KEY).then((value) => setLight(value === 'light')).catch(() => undefined);
+        const api = window.electronEpub;
+        if (!api) return;
+        let received = false;
+        // Subscribe first; the stored state only fills in until the first broadcast.
+        const unsubscribe = api.onPopoutTheme((state) => {
+            received = true;
+            setLight(state.theme === 'light');
+        });
+        api.getPopoutTheme()
+            .then((state) => {
+                if (!received) setLight(state.theme === 'light');
+            })
+            .catch(() => undefined);
+        return unsubscribe;
     }, []);
     const toggleTheme = () => {
-        const next = !light;
-        setLight(next);
-        storage.set(POPOUT_THEME_KEY, next ? 'light' : 'dark').catch(() => undefined);
+        window.electronEpub?.togglePopoutTheme()
+            .then((state) => setLight(state.theme === 'light'))
+            .catch(() => undefined);
     };
 
     // The window has no frame: the top strip drags it (by hand, so it can snap

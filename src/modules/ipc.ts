@@ -5,6 +5,7 @@ import os from 'os';
 import path from 'path';
 import { readZipTextEntries } from './epubZip';
 import { coverColor, coverOverrides } from './coverColor';
+import { PopoutTheme } from './popoutTheme';
 import { createReadAlongSync, isValidBookId } from './readAlongSync';
 import { isValidRate } from './remote';
 import { storeManager } from './store';
@@ -463,7 +464,13 @@ export class IpcManager {
       const win = this.windowManager.getWindow();
       return win && !win.isDestroyed() ? win.webContents : null;
     };
-    const notifyOpen = (open: boolean) => mainContents()?.send('readAlong:popout-open-change', open);
+    // Light/dark theme of the pop-out, per app behind it (src/modules/popoutTheme.ts).
+    const popoutTheme = new PopoutTheme(() => this.windowManager.getReadAlongPopout());
+    const notifyOpen = (open: boolean) => {
+      mainContents()?.send('readAlong:popout-open-change', open);
+      if (open) popoutTheme.start();
+      else popoutTheme.stop();
+    };
     const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
     // Read-along text size (px), shared by the reading view and the pop-out:
@@ -475,6 +482,10 @@ export class IpcManager {
         if (!win.isDestroyed()) win.webContents.send('readAlong:text-size', size);
       }
     });
+
+    ipcMain.handle('readAlong:popout-theme-get', () => popoutTheme.state());
+    ipcMain.handle('readAlong:popout-theme-toggle', () => popoutTheme.toggle());
+    ipcMain.handle('readAlong:popout-theme-settings', (_event: IpcMainInvokeEvent, patch: unknown) => popoutTheme.setSettings(patch));
 
     ipcMain.handle('readAlong:popout-open', (_event: IpcMainInvokeEvent, bookId: unknown) => {
       if (!isValidBookId(bookId)) throw new Error('Invalid book id');

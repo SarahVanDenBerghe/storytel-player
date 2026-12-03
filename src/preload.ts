@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent, webUtils } from 'electron';
 import type { LanguageState } from './i18n';
+import type { PopoutThemeState } from './modules/popoutTheme';
 import type { ManualAnchor, SyncProgress, SyncSnapshot } from './modules/readAlongSync';
 
 // Store API
@@ -155,6 +156,16 @@ contextBridge.exposeInMainWorld('electronEpub', {
     const listener = (_event: IpcRendererEvent, size: number) => callback(size);
     ipcRenderer.on('readAlong:text-size', listener);
     return () => { ipcRenderer.removeListener('readAlong:text-size', listener); };
+  },
+  // Pop-out light/dark theme, per app behind it (see src/modules/popoutTheme.ts).
+  getPopoutTheme: (): Promise<PopoutThemeState> => ipcRenderer.invoke('readAlong:popout-theme-get'),
+  togglePopoutTheme: (): Promise<PopoutThemeState> => ipcRenderer.invoke('readAlong:popout-theme-toggle'),
+  setPopoutThemeSettings: (patch: { mode?: 'dynamic' | 'static'; defaultTheme?: 'light' | 'dark' }): Promise<PopoutThemeState> =>
+    ipcRenderer.invoke('readAlong:popout-theme-settings', patch),
+  onPopoutTheme: (callback: (state: PopoutThemeState) => void): (() => void) => {
+    const listener = (_event: IpcRendererEvent, state: PopoutThemeState) => callback(state);
+    ipcRenderer.on('readAlong:popout-theme', listener);
+    return () => { ipcRenderer.removeListener('readAlong:popout-theme', listener); };
   },
   // Pop-out reading window (see setupReadAlongPopoutHandlers in src/modules/ipc.ts).
   openPopout: (bookId: string): Promise<void> => ipcRenderer.invoke('readAlong:popout-open', bookId),

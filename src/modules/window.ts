@@ -13,7 +13,7 @@ const SNAP_DISTANCE = 90; // how close (px) the window's corner must come to sna
 // a transparent edge of this width, so the shadow fades out instead of being cut
 // off. Margins, snapping and corners all apply to the visible box inside it.
 // POPOUT_INSET must match the padding in ReadingPopout.tsx.
-const POPOUT_INSET = 32;
+export const POPOUT_INSET = 32;
 const POPOUT_MIN = {width: 280, height: 120}; // visible size
 const BUBBLE_CIRCLE = 40;
 const BUBBLE_INSET = 24;
@@ -41,7 +41,7 @@ const snapBounds = (bounds: Rectangle, inset: number): Rectangle | null => {
 };
 
 /** The visible box of a window with a transparent edge `inset` wide, and back. */
-const shrink = (b: Rectangle, inset: number): Rectangle =>
+export const shrink = (b: Rectangle, inset: number): Rectangle =>
     ({x: b.x + inset, y: b.y + inset, width: b.width - 2 * inset, height: b.height - 2 * inset});
 const grow = (b: Rectangle, inset: number): Rectangle => shrink(b, -inset);
 

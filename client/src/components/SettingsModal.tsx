@@ -22,12 +22,20 @@ function SettingsModal({ isOpen, onClose, onLogout }: SettingsModalProps) {
   const [showLanguageModal, setShowLanguageModal] = useState<boolean>(false);
   const [languageState, setLanguageState] = useState<LanguageState | null>(null);
   const [downloadFolder, setDownloadFolder] = useState<string | null>(null);
+  const [popoutTheme, setPopoutTheme] = useState<Pick<PopoutThemeState, 'mode' | 'defaultTheme'> | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       fetchAccountInfo();
       fetchAlwaysOnTopSetting();
       window.electronDownloads?.getFolder().then(setDownloadFolder).catch(() => undefined);
+      // Live while open, so a switch made in the pop-out shows up here.
+      const epub = window.electronEpub;
+      if (epub) {
+        const unsubscribe = epub.onPopoutTheme(setPopoutTheme);
+        epub.getPopoutTheme().then(setPopoutTheme).catch(() => undefined);
+        return unsubscribe;
+      }
     }
   }, [isOpen]);
 
@@ -97,6 +105,30 @@ function SettingsModal({ isOpen, onClose, onLogout }: SettingsModalProps) {
   const group = 'flex flex-col rounded-[10px] bg-white/[0.04]';
   const divider = <div aria-hidden="true" className="h-px bg-white/[0.06] mx-3.5" />;
   const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FF5100] focus-visible:outline-offset-2';
+  // Segmented control for the pop-out theme rows.
+  const segmented = <T extends string>(label: string, value: T | undefined, options: { value: T; label: string }[], onSelect: (value: T) => void) => (
+    <div role="radiogroup" aria-label={label} className="inline-flex shrink-0 p-0.5 rounded-[8px] bg-white/[0.06]">
+      {options.map((option) => {
+        const selected = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            onClick={() => onSelect(option.value)}
+            className={`h-7 px-3 rounded-[6px] text-[12px] font-medium transition-colors ${focusRing} ${selected ? 'bg-white/[0.14] text-white' : 'text-[#9CA3AF] hover:text-white'}`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+  const savePopoutTheme = (patch: { mode?: 'dynamic' | 'static'; defaultTheme?: 'light' | 'dark' }) => {
+    window.electronEpub?.setPopoutThemeSettings(patch).then(setPopoutTheme).catch(() => undefined);
+  };
+  const isStatic = popoutTheme?.mode === 'static';
   const linkRow = `w-full flex items-center gap-3 px-3.5 py-3 text-left text-[13px] text-[#E5E7EB] rounded-[10px] hover:bg-white/[0.04] transition-colors ${focusRing}`;
 
   return (
@@ -176,6 +208,50 @@ function SettingsModal({ isOpen, onClose, onLogout }: SettingsModalProps) {
             )}
           </div>
         </section>
+
+        {/* Read along pop-out */}
+        {window.electronEpub && (
+          <section>
+            <h3 className={sectionLabel}>{t('settings.popout')}</h3>
+            <div className={group}>
+              <div className="flex items-center gap-3 px-3.5 py-3">
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[13px] text-white">{t('settings.popoutTheme')}</span>
+                  <span className="block mt-0.5 text-xs text-[#9CA3AF]">
+                    {t(isStatic ? 'settings.popoutThemeStaticDescription' : 'settings.popoutThemeDynamicDescription')}
+                  </span>
+                </span>
+                {segmented(
+                  t('settings.popoutTheme'),
+                  popoutTheme?.mode,
+                  [
+                    { value: 'dynamic', label: t('settings.popoutThemeDynamic') },
+                    { value: 'static', label: t('settings.popoutThemeStatic') },
+                  ],
+                  (mode) => savePopoutTheme({ mode }),
+                )}
+              </div>
+              {divider}
+              <div className="flex items-center gap-3 px-3.5 py-3">
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[13px] text-white">{t('settings.popoutDefaultTheme')}</span>
+                  <span className="block mt-0.5 text-xs text-[#9CA3AF]">
+                    {t(isStatic ? 'settings.popoutDefaultThemeStaticDescription' : 'settings.popoutDefaultThemeDynamicDescription')}
+                  </span>
+                </span>
+                {segmented(
+                  t('settings.popoutDefaultTheme'),
+                  popoutTheme?.defaultTheme,
+                  [
+                    { value: 'light', label: t('settings.popoutThemeLight') },
+                    { value: 'dark', label: t('settings.popoutThemeDark') },
+                  ],
+                  (defaultTheme) => savePopoutTheme({ defaultTheme }),
+                )}
+              </div>
+            </div>
+          </section>
+        )}
 
         {/* Developer */}
         <section>
