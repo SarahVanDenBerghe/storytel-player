@@ -774,7 +774,7 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
                 >
                     <article
                         ref={articleRef}
-                        className={`${isPopout ? 'max-w-[660px]' : ''} mx-auto font-serif select-text transition-opacity duration-200 ease-out ${isPopout ? 'leading-[1.6]' : 'leading-[1.75]'} ${revealed ? 'opacity-100' : 'opacity-0'}`}
+                        className={`ra-book ${isPopout ? 'max-w-[660px]' : ''} mx-auto font-serif select-text transition-opacity duration-200 ease-out ${isPopout ? 'leading-[1.6]' : 'leading-[1.75]'} ${revealed ? 'opacity-100' : 'opacity-0'}`}
                         style={{
                             ...(isPopout
                                 ? {fontSize: Math.min(textSize, POPOUT_MAX_TEXT_SIZE) - POPOUT_TEXT_SHRINK}

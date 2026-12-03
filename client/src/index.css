@@ -279,6 +279,12 @@ html[data-reading-idle] * {
   cursor: none !important;
 }
 
+/* Read along: paragraphs off screen skip layout and paint, so a resize or a restyle of a
+   whole book (thousands of paragraphs) stays cheap. `auto` remembers each one's real height. */
+.ra-book > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 4lh;
+}
 /* Read along: text already spoken (earlier paragraphs, the start of the current one) and text the audio skips. */
 article[data-dim-spoken] > :has(~ [aria-current]),
 article[data-dim-spoken] .ra-spoken,
