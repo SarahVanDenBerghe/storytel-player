@@ -210,6 +210,20 @@ export function longestIncreasing(anchors: SyncAnchor[]): SyncAnchor[] {
   return out.reverse();
 }
 
+/** Anchors of each transcript window already matched, per book index. */
+const windowAnchorCache = new WeakMap<BookIndex, Map<string, SyncAnchor[]>>();
+
+/** Anchors of one 25 s window: one per aligned word, or one at its start without word timings. */
+function matchTranscriptWindow(index: BookIndex, window: SyncSegment[]): SyncAnchor[] {
+  const words = window.flatMap((seg) => normalizeWords(seg.text));
+  const match = matchWindow(index, words);
+  if (!match || match.pairs < MIN_PAIRS || match.confidence < MIN_CONFIDENCE) return [];
+  if (!window.every((seg) => seg.words)) return [{ timeSec: window[0].start, wordIndex: match.wordIndex }];
+  const timed = window.flatMap((seg) => seg.words!.flatMap(([time, spoken]) =>
+    normalizeWords(spoken).map((word) => ({ time, word }))));
+  return alignWindow(index, timed, match.wordIndex);
+}
+
 /**
  * Automatic anchors from a transcript, in time order and strictly increasing
  * in both time and book position. A window with word timings gives an anchor
@@ -217,18 +231,17 @@ export function longestIncreasing(anchors: SyncAnchor[]): SyncAnchor[] {
  */
 export function matchTranscript(index: BookIndex, segments: SyncSegment[]): SyncAnchor[] {
   const sorted = [...segments].sort((a, b) => a.start - b.start);
+  // A finished chunk's windows never change, so while the sync runs (a chunk
+  // every few seconds) only the new chunk's windows are matched.
+  let cache = windowAnchorCache.get(index);
+  if (!cache) windowAnchorCache.set(index, cache = new Map());
   const anchors: SyncAnchor[] = [];
   for (const window of transcriptWindows(sorted)) {
-    const words = window.flatMap((seg) => normalizeWords(seg.text));
-    const match = matchWindow(index, words);
-    if (!match || match.pairs < MIN_PAIRS || match.confidence < MIN_CONFIDENCE) continue;
-    if (window.every((seg) => seg.words)) {
-      const timed = window.flatMap((seg) => seg.words!.flatMap(([time, spoken]) =>
-        normalizeWords(spoken).map((word) => ({ time, word }))));
-      anchors.push(...alignWindow(index, timed, match.wordIndex));
-    } else {
-      anchors.push({ timeSec: window[0].start, wordIndex: match.wordIndex });
-    }
+    const last = window[window.length - 1];
+    const key = `${window[0].start}|${last.end}|${window.length}|${last.text}`;
+    let windowAnchors = cache.get(key);
+    if (!windowAnchors) cache.set(key, windowAnchors = matchTranscriptWindow(index, window));
+    anchors.push(...windowAnchors);
   }
   anchors.sort((a, b) => a.timeSec - b.timeSec || a.wordIndex - b.wordIndex);
   // Equal times would make a zero-length span between two anchors.
