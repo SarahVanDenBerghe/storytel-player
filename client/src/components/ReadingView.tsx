@@ -145,13 +145,16 @@ function WordSpans({text, spoken}: {text: string; spoken: number}) {
     );
 }
 
-const Paragraph = React.memo(function Paragraph({index, text, heading, current, spokenWords, unspoken, title}: {
+const Paragraph = React.memo(function Paragraph({index, text, heading, current, spokenWords, wordFade, unspoken, title}: {
     index: number;
     text: string;
     heading: boolean;
     current: boolean;
     /** Previous, current and next paragraph only: words spoken so far, the one being heard included (dimmed while synced). */
     spokenWords?: number;
+    /** How long each word fades (--ra-word-fade), on word-span paragraphs only: set on the
+     *  whole article it changes every word and restyles the entire book. */
+    wordFade?: string;
     /** Not narrated (abridged audio, unread titles): dimmed from the start. */
     unspoken?: boolean;
     /** Set when a click plays from this paragraph; it then highlights on hover. */
@@ -167,6 +170,7 @@ const Paragraph = React.memo(function Paragraph({index, text, heading, current, 
             title={title}
             aria-current={current ? 'true' : undefined}
             className={`ra-paragraph mb-[0.6em] text-[var(--ra-text)] ${unspoken ? 'ra-unspoken' : ''} ${headingStyle} ${clickable}`}
+            style={wordFade ? {'--ra-word-fade': wordFade} as React.CSSProperties : undefined}
         >
             {spokenWords === undefined ? text : <WordSpans text={text} spoken={spokenWords}/>}
         </Tag>
@@ -521,6 +525,7 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
     const wordSpansFrom = currentIndex - 2;
     let wordSpansTo = currentIndex + 1;
     while (unspoken?.has(wordSpansTo)) wordSpansTo++;
+    const wordFade = `${wordFadeSec.toFixed(2)}s`;
 
     const syncProgress = syncData?.progress ?? null;
     const chip: 'synced' | 'preparing' | 'finding' | 'estimated' = isSynced
@@ -774,8 +779,7 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
                             ...(isPopout
                                 ? {fontSize: Math.min(textSize, POPOUT_MAX_TEXT_SIZE) - POPOUT_TEXT_SHRINK}
                                 : {fontSize: textSize, maxWidth: textWidth}) as React.CSSProperties,
-                            '--ra-word-fade': `${wordFadeSec.toFixed(2)}s`,
-                        } as React.CSSProperties}
+                        }}
                         onClick={handleArticleClick}
                         data-dim-spoken={isSynced ? '' : undefined}
                     >
@@ -788,6 +792,7 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
                                 current={i === currentIndex}
                                 spokenWords={currentIndex < 0 || i < wordSpansFrom || i > wordSpansTo ? undefined
                                     : i < currentIndex ? Infinity : i === currentIndex ? spokenWords : 0}
+                                wordFade={currentIndex < 0 || i < wordSpansFrom || i > wordSpansTo ? undefined : wordFade}
                                 unspoken={!!unspoken?.has(i)}
                                 title={setPlaceTitle}
                             />
