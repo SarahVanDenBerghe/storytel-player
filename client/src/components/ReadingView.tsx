@@ -145,11 +145,13 @@ function WordSpans({text, spoken}: {text: string; spoken: number}) {
     );
 }
 
-const Paragraph = React.memo(function Paragraph({index, text, heading, current, spokenWords, wordFade, unspoken, title}: {
+const Paragraph = React.memo(function Paragraph({index, text, heading, current, read, spokenWords, wordFade, unspoken, title}: {
     index: number;
     text: string;
     heading: boolean;
     current: boolean;
+    /** Before the current paragraph: dimmed while synced (see index.css). */
+    read: boolean;
     /** Previous, current and next paragraph only: words spoken so far, the one being heard included (dimmed while synced). */
     spokenWords?: number;
     /** How long each word fades (--ra-word-fade), on word-span paragraphs only: set on the
@@ -163,13 +165,13 @@ const Paragraph = React.memo(function Paragraph({index, text, heading, current, 
     const Tag = heading ? 'h2' : 'p';
     const headingStyle = heading ? `text-[1.15em] font-semibold ${index > 0 ? 'mt-[1em]' : ''}` : '';
     // The negative margin keeps the text in place while the hover fill gets some room.
-    const clickable = title ? '-mx-2 px-2 rounded-[8px] cursor-pointer transition-colors hover:bg-[var(--ra-fill)]' : '';
+    const clickable = title ? '-mx-2 px-2 rounded-[8px] transition-colors hover:bg-[var(--ra-fill)]' : '';
     return (
         <Tag
             data-index={index}
             title={title}
             aria-current={current ? 'true' : undefined}
-            className={`ra-paragraph mb-[0.6em] text-[var(--ra-text)] ${unspoken ? 'ra-unspoken' : ''} ${headingStyle} ${clickable}`}
+            className={`ra-paragraph mb-[0.6em] text-[var(--ra-text)] ${read ? 'ra-read' : ''} ${unspoken ? 'ra-unspoken' : ''} ${headingStyle} ${clickable}`}
             style={wordFade ? {'--ra-word-fade': wordFade} as React.CSSProperties : undefined}
         >
             {spokenWords === undefined ? text : <WordSpans text={text} spoken={spokenWords}/>}
@@ -549,6 +551,25 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
     // Not in the pop-out, which is for reading along only.
     const canSetPlace = !isPopout && isThisBook && bookIndex !== null && anchors.length >= 2;
     const setPlaceTitle = canSetPlace ? t('readAlong.playFromHere') : undefined;
+    // The book's paragraphs, rebuilt only when what they show changes: not on each of the
+    // player's time reports, which re-render this view several times a second.
+    const paragraphElements = useMemo(() => (paragraphs ?? []).map((p, i) => {
+        const wordSpans = currentIndex >= 0 && i >= wordSpansFrom && i <= wordSpansTo;
+        return (
+            <Paragraph
+                key={i}
+                index={i}
+                text={p.text}
+                heading={p.heading}
+                current={i === currentIndex}
+                read={i < currentIndex}
+                spokenWords={!wordSpans ? undefined : i < currentIndex ? Infinity : i === currentIndex ? spokenWords : 0}
+                wordFade={wordSpans ? wordFade : undefined}
+                unspoken={!!unspoken?.has(i)}
+                title={setPlaceTitle}
+            />
+        );
+    }), [paragraphs, currentIndex, wordSpansFrom, wordSpansTo, spokenWords, wordFade, unspoken, setPlaceTitle]);
     // For 10 s after a jump, Undo returns to where the audio was before it (before
     // the first of several quick jumps).
     const [undoJump, setUndoJump] = useState<{fromSec: number; at: number} | null>(null);
@@ -774,7 +795,7 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
                 >
                     <article
                         ref={articleRef}
-                        className={`ra-book ${isPopout ? 'max-w-[660px]' : ''} mx-auto font-serif select-text transition-opacity duration-200 ease-out ${isPopout ? 'leading-[1.6]' : 'leading-[1.75]'} ${revealed ? 'opacity-100' : 'opacity-0'}`}
+                        className={`ra-book ${isPopout ? 'max-w-[660px]' : ''} ${setPlaceTitle ? 'cursor-pointer' : ''} mx-auto font-serif select-text transition-opacity duration-200 ease-out ${isPopout ? 'leading-[1.6]' : 'leading-[1.75]'} ${revealed ? 'opacity-100' : 'opacity-0'}`}
                         style={{
                             ...(isPopout
                                 ? {fontSize: Math.min(textSize, POPOUT_MAX_TEXT_SIZE) - POPOUT_TEXT_SHRINK}
@@ -783,20 +804,7 @@ function ReadingView({popoutAudio}: {popoutAudio?: ReadingAudio}) {
                         onClick={handleArticleClick}
                         data-dim-spoken={isSynced ? '' : undefined}
                     >
-                        {paragraphs.map((p, i) => (
-                            <Paragraph
-                                key={i}
-                                index={i}
-                                text={p.text}
-                                heading={p.heading}
-                                current={i === currentIndex}
-                                spokenWords={currentIndex < 0 || i < wordSpansFrom || i > wordSpansTo ? undefined
-                                    : i < currentIndex ? Infinity : i === currentIndex ? spokenWords : 0}
-                                wordFade={currentIndex < 0 || i < wordSpansFrom || i > wordSpansTo ? undefined : wordFade}
-                                unspoken={!!unspoken?.has(i)}
-                                title={setPlaceTitle}
-                            />
-                        ))}
+                        {paragraphElements}
                     </article>
                 </div>
                 {following && currentIndex >= 0 && (

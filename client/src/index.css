@@ -274,8 +274,10 @@ code {
 }
 
 /* Read along focus mode: the cursor hides with the header and player bar (see ReadingView). */
+/* The cursor is inherited: set it on the root and on the few elements that pick their own.
+   A `*` rule here restyled every paragraph and word of the book each time it toggled. */
 html[data-reading-idle],
-html[data-reading-idle] * {
+html[data-reading-idle] :is(a, button, input, select, [role="button"], .cursor-pointer, .cursor-wait) {
   cursor: none !important;
 }
 
@@ -285,8 +287,9 @@ html[data-reading-idle] * {
   content-visibility: auto;
   contain-intrinsic-size: auto 4lh;
 }
-/* Read along: text already spoken (earlier paragraphs, the start of the current one) and text the audio skips. */
-article[data-dim-spoken] > :has(~ [aria-current]),
+/* Read along: text already spoken (earlier paragraphs, the start of the current one) and text the audio skips.
+   Earlier paragraphs carry .ra-read: a `:has(~ [aria-current])` rule restyled the whole book at every new paragraph. */
+article[data-dim-spoken] > .ra-read,
 article[data-dim-spoken] .ra-spoken,
 .ra-unspoken {
   color: color-mix(in srgb, var(--ra-text) 35%, var(--ra-bg));
