@@ -150,6 +150,8 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   const shownTimeRef = useRef(0);
   const streamLoadingRef = useRef(false);
   const pendingMoveRef = useRef<{at: number} | {by: number} | null>(null);
+  // Bumped by every seek or skip the listener makes (moveTo, moveBy).
+  const userMovesRef = useRef(0);
 
   useEffect(() => {
     activeBookIdRef.current = activeBookId;
@@ -167,6 +169,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   const isLoaded = () => !!audioRef.current && audioRef.current.readyState >= HTMLMediaElement.HAVE_METADATA;
   const moveTo = useCallback((timeSec: number) => {
     if (!audioRef.current || streamLoadingRef.current) return;
+    userMovesRef.current++;
     if (isLoaded()) audioRef.current.currentTime = timeSec;
     else pendingMoveRef.current = {at: timeSec};
     shownTimeRef.current = timeSec;
@@ -174,6 +177,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   }, []);
   const moveBy = useCallback((deltaSec: number, maxSec: number) => {
     if (!audioRef.current || streamLoadingRef.current) return;
+    userMovesRef.current++;
     const timeSec = Math.min(Math.max((isLoaded() ? audioRef.current.currentTime : shownTimeRef.current) + deltaSec, 0), maxSec);
     if (isLoaded()) {
       audioRef.current.currentTime = timeSec;
@@ -242,12 +246,12 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   const catchUpWithOtherDevices = useCallback(async (onPlay = false) => {
     const cid = activeConsumableIdRef.current;
     if (!cid || !audioRef.current || (!onPlay && !audioRef.current.paused)) return;
-    const startSec = audioRef.current.currentTime;
+    const movesBefore = userMovesRef.current;
     const [remote, local] = await Promise.all([readRemotePosition(cid), readLocalPosition(cid)]);
     if (!remote?.updatedAt || !audioRef.current || activeConsumableIdRef.current !== cid) return;
     if (!onPlay && !audioRef.current.paused) return;
     // A seek or skip meanwhile: that place was chosen here, keep it.
-    if (Math.abs(audioRef.current.currentTime - startSec) > 5) return;
+    if (userMovesRef.current !== movesBefore) return;
     if (local && Date.parse(local.updatedAt) >= Date.parse(remote.updatedAt)) return;
     // Our own last save comes back from Storytel a moment later: same spot, no jump.
     if (Math.abs(remote.position - audioRef.current.currentTime * 1000) < 2000) return;

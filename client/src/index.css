@@ -277,7 +277,7 @@ code {
 /* The cursor is inherited: set it on the root and on the few elements that pick their own.
    A `*` rule here restyled every paragraph and word of the book each time it toggled. */
 html[data-reading-idle],
-html[data-reading-idle] :is(a, button, input, select, [role="button"], .cursor-pointer, .cursor-wait) {
+html[data-reading-idle] :is(a, button, input, select, [role="button"], .cursor-pointer, .cursor-grab) {
   cursor: none !important;
 }
 
