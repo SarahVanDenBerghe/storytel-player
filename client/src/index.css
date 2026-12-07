@@ -40,7 +40,7 @@
   --ra-text: #e5e7eb;
   --ra-strong: #ffffff;
   --ra-muted: #9ca3af;
-  --ra-surface: #17171a;
+  --ra-surface: #1f1e1d; /* Claude's dark sidebar grey, a shade under its #262624 page */
   --ra-pill: rgba(26, 26, 26, 0.5);
   --ra-line: rgba(255, 255, 255, 0.1);
   --ra-fill: rgba(255, 255, 255, 0.06);
