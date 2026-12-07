@@ -40,7 +40,7 @@
   --ra-text: #e5e7eb;
   --ra-strong: #ffffff;
   --ra-muted: #9ca3af;
-  --ra-surface: #30302e; /* Claude's dark card grey, one step above its #262624 page */
+  --ra-surface: #17171a;
   --ra-pill: rgba(26, 26, 26, 0.5);
   --ra-line: rgba(255, 255, 255, 0.1);
   --ra-fill: rgba(255, 255, 255, 0.06);
@@ -72,7 +72,7 @@
    all of it. Follows the Read along theme where it applies. */
 .glass,
 .glass-menu {
-  background: var(--glass-bg, color-mix(in srgb, var(--ra-surface) 94%, transparent));
+  background: var(--glass-bg, color-mix(in srgb, var(--ra-surface) 72%, transparent));
   -webkit-backdrop-filter: var(--glass-blur, blur(16px) saturate(150%));
   backdrop-filter: var(--glass-blur, blur(16px) saturate(150%));
   border: 1px solid var(--glass-border, var(--ra-line));
@@ -88,6 +88,10 @@
   --glass-blur: blur(5px) saturate(150%);
   --glass-border: var(--ra-glass-line);
   --glass-menu-shadow: 0 8px 24px var(--ra-shadow);
+}
+/* The pop-out's dark page: Claude's dark grey instead of near-black. */
+.popout-glass:not(.ra-light) {
+  --ra-bg: #262624;
 }
 
 /* The footer's glass: the bar plus the bump behind the play button (the same
