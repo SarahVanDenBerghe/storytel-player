@@ -89,9 +89,9 @@
   --glass-border: var(--ra-glass-line);
   --glass-menu-shadow: 0 8px 24px var(--ra-shadow);
 }
-/* The pop-out's dark page: Claude's dark grey instead of near-black. */
+/* The pop-out's dark page: Claude's dark background instead of near-black. */
 .popout-glass:not(.ra-light) {
-  --ra-bg: #262624;
+  --ra-bg: #191919;
 }
 
 /* The footer's glass: the bar plus the bump behind the play button (the same
