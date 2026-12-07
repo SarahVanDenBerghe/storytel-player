@@ -158,8 +158,11 @@ export class WindowManager {
     private setupEventHandlers(): void {
         if (!this.mainWindow) return;
 
+        // `--background` (a relaunch after a rebuild: `open -g -a ... --args --background`)
+        // shows the window without pulling the app in front of whatever is in use.
         this.mainWindow.once('ready-to-show', () => {
-            this.mainWindow?.show();
+            if (process.argv.includes('--background')) this.mainWindow?.showInactive();
+            else this.mainWindow?.show();
         });
 
         // Save window bounds on resize/move
